@@ -73,6 +73,13 @@ body {
 main, .stack { display: flex; flex-direction: column; gap: 12px; }
 main { padding: 8px 16px; }
 
+/* Road page: as tall as the screen, with only the list scrolling. */
+.fixed { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.fixed main, .fixed main > .stack { flex: 1; min-height: 0; }
+.fixed main > *, .fixed main > .stack > * { flex-shrink: 0; }
+.fixed main > .stack > .scroll { flex: 0 1 auto; min-height: 160px; overflow-y: auto; overscroll-behavior: contain; border-radius: 6px; scrollbar-width: thin; scrollbar-color: var(--dim) transparent; }
+.scroll > * { flex: none; }
+
 button, input { font: inherit; letter-spacing: inherit; color: inherit; }
 button { border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 button:disabled { opacity: 0.5; cursor: default; }
@@ -175,7 +182,8 @@ h2 { display: flex; align-items: center; gap: 8px; }
 .field + .field { margin-top: 0; }
 .field > .dim { width: 72px; }
 .field > .value { flex: 1; font-size: 13px; }
-.field .icon-button { margin-right: -10px; }
+.field > .value.selectable { overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.field .icon-button:last-child { margin-right: -10px; }
 
 .input { flex: 1; min-width: 0; min-height: 40px; padding: 7px 12px; border: 0; border-radius: 6px; background: var(--input); font-size: 16px; }
 .input::placeholder { color: var(--dim); }

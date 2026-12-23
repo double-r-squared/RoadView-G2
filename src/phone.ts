@@ -4,6 +4,7 @@ import downIcon from './assets/icons/guide-chevron-drill-down.svg?raw'
 import upIcon from './assets/icons/guide-chevron-drill-up.svg?raw'
 import searchIcon from './assets/icons/guide-search.svg?raw'
 import nextIcon from './assets/icons/guide-chevron-small-drill-in.svg?raw'
+import copyIcon from './assets/icons/edit-copy.svg?raw'
 import closeIcon from './assets/icons/edit-cross.svg?raw'
 import refreshIcon from './assets/icons/edit-restore.svg?raw'
 import gearIcon from './assets/icons/menu-gear.svg?raw'
@@ -13,6 +14,7 @@ import notFavoriteIcon from './assets/icons/status-unfav.svg?raw'
 import autoIcon from './assets/icons/status-brightness-auto.svg?raw'
 import lightIcon from './assets/icons/status-brightness.svg?raw'
 import darkIcon from './assets/icons/status-undisturb.svg?raw'
+import { copyText } from './clipboard'
 import { clearLog, logEntries, onLogChange } from './debug'
 import { plural } from './hud/text'
 import { searchRoads } from './search'
@@ -30,6 +32,7 @@ type View = { name: 'roads' } | { name: 'road'; road: string } | { name: 'favori
 type Child = Node | string | false | null | undefined
 
 const MAX_RESULTS = 50
+const COPIED_MS = 2_000
 
 const NEXT_THEME: Record<Theme, Theme> = { light: 'dark', dark: 'system', system: 'light' }
 const THEME_ICON: Record<Theme, string> = { light: lightIcon, dark: darkIcon, system: autoIcon }
@@ -68,7 +71,11 @@ export class PhoneUI {
   private imageVersion = Date.now()
   private logOpen = false
   private codeDraft = ''
-  private rootScroll = 0
+  private codeState: 'hidden' | 'copied' | 'shown' = 'hidden'
+  private codeTimer: ReturnType<typeof setTimeout> | undefined
+  private listScroll = 0 // position of the road list or search results
+  private listQuery = ''
+  private scrollBox: HTMLElement | null = null
   private typing = false
   private readonly searchInput = this.createSearchInput()
   private readonly clearSearch = iconButton(closeIcon, 'Clear search', () => {
@@ -105,17 +112,19 @@ export class PhoneUI {
     const scroll = window.scrollY
     onLogChange(null)
     this.root.replaceChildren(...this.content())
+    this.root.classList.toggle('fixed', this.view.name === 'roads')
+    this.restoreListScroll()
     if (focused) document.getElementById(focused)?.focus()
     window.scrollTo(0, scroll)
   }
 
   private go(view: View): void {
-    if (this.view.name === 'roads') this.rootScroll = window.scrollY
     this.view = view
+    this.codeState = 'hidden'
     this.openCamera = null
     this.imageVersion = Date.now()
     this.render()
-    window.scrollTo(0, view.name === 'roads' ? this.rootScroll : 0)
+    window.scrollTo(0, 0)
   }
 
   private applyTheme(): void {
@@ -141,7 +150,25 @@ export class PhoneUI {
     const { searchInput, store } = this
     if (searchInput.value !== store.query) searchInput.value = store.query
     this.clearSearch.hidden = !store.query
+    if (store.query !== this.listQuery) this.listScroll = 0
+    this.listQuery = store.query
+    this.scrollBox = null
     this.rootContent.replaceChildren(...this.rootItems().filter((c): c is Node => c instanceof Node))
+    this.restoreListScroll()
+  }
+
+  // The list scrolls on its own, so search, Refresh and Favorites stay in view.
+  private scrolling(...items: Child[]): HTMLElement {
+    const box = el('div', 'stack scroll', ...items)
+    box.addEventListener('scroll', () => { if (box.isConnected) this.listScroll = box.scrollTop })
+    // Dragging through the results puts the keyboard away.
+    box.addEventListener('touchmove', () => this.searchInput.blur(), { passive: true })
+    this.scrollBox = box
+    return box
+  }
+
+  private restoreListScroll(): void {
+    if (this.scrollBox?.isConnected) this.scrollBox.scrollTop = this.listScroll
   }
 
   private rootItems(): Child[] {
@@ -159,7 +186,7 @@ export class PhoneUI {
       store.status.kind === 'error' && el('p', 'notice error', store.status.message),
       store.roads.length > 0 && el('section', 'card list',
         this.folderRow('Favorites', store.favorites.length ? plural(store.favorites.length, 'camera') : 'None yet', { name: 'favorites' })),
-      store.roads.length > 0 && el('section', 'card list', ...store.roads.map((r) => this.roadRow(r))),
+      store.roads.length > 0 && this.scrolling(el('section', 'card list', ...store.roads.map((r) => this.roadRow(r)))),
       !store.roads.length && !loading && this.empty('No cameras yet', store.accessCode
         ? 'Load the camera list to browse live WSDOT cameras.'
         : 'Road View needs a free WSDOT access code to show live highway cameras.'),
@@ -201,11 +228,11 @@ export class PhoneUI {
     const { results } = store
     const roads = searchRoads(store.roads, store.query)
     if (!results.length) return [this.empty('No matches', 'Try a road like I-90 or a place like Snoqualmie.')]
-    return [
+    return [this.scrolling(
       roads.length > 0 && el('section', 'card list', ...roads.map((r) => this.roadRow(r))),
       el('section', 'card list', ...results.slice(0, MAX_RESULTS).map((c) => this.cameraRow(c, true))),
       results.length > MAX_RESULTS && el('p', 'dim more', `${results.length - MAX_RESULTS} more. Keep typing to narrow it down.`),
-    ]
+    )]
   }
 
   private rootView(): HTMLElement[] {
@@ -300,6 +327,29 @@ export class PhoneUI {
     return el('h2', '', dot && el('span', `dot ${dot}`), title)
   }
 
+  private codeValue(code: string): HTMLElement {
+    const text = { hidden: `••••${code.slice(-4)}`, copied: 'Copied', shown: code }[this.codeState]
+    const value = el('span', `value ${this.codeState === 'shown' ? 'selectable' : ''}`, text)
+    value.setAttribute('role', 'status')
+    return value
+  }
+
+  // When the phone refuses to copy, the code is shown to be selected by hand.
+  private async copyCode(): Promise<void> {
+    clearTimeout(this.codeTimer)
+    this.codeState = await copyText(this.store.accessCode) ? 'copied' : 'shown'
+    if (this.view.name !== 'settings') {
+      this.codeState = 'hidden'
+      return
+    }
+    this.render()
+    if (this.codeState === 'shown') return
+    this.codeTimer = setTimeout(() => {
+      this.codeState = 'hidden'
+      if (this.view.name === 'settings') this.render()
+    }, COPIED_MS)
+  }
+
   private accessCard(): HTMLElement {
     const { store } = this
     const { status, accessCode } = store
@@ -310,8 +360,12 @@ export class PhoneUI {
       const count = store.roads.reduce((n, r) => n + r.cameras.length, 0)
       return el('section', 'card',
         this.cardTitle('WSDOT access', dot),
-        el('div', 'field', el('span', 'dim', 'Code'), el('span', 'value', `••••${accessCode.slice(-4)}`),
-          iconButton(closeIcon, 'Remove access code', () => store.clearAccessCode())),
+        el('div', 'field', el('span', 'dim', 'Code'), this.codeValue(accessCode),
+          iconButton(copyIcon, 'Copy access code', () => void this.copyCode()),
+          iconButton(closeIcon, 'Remove access code', () => {
+            this.codeState = 'hidden'
+            store.clearAccessCode()
+          })),
         el('div', 'field', el('span', 'dim', 'Cameras'),
           el('span', 'value', status.kind === 'loading' ? 'Loading...' : count ? `${count} on ${plural(store.roads.length, 'road')}` : 'Not loaded'),
           iconButton(refreshIcon, 'Refresh cameras', () => void store.load())),

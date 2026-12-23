@@ -21,6 +21,8 @@ one yellow action color, and pixel icons from even-toolkit under MIT.
   focus outline (text color in light theme). The theme switch cycles
   `light` -> `dark` -> `system`; `system` removes `data-theme` and follows
   `prefers-color-scheme`.
+- The road page is as tall as the screen; only the road list or search results
+  scroll (`.scroll`), so search, Refresh and Favorites stay in view.
 - Phone layout: centered column max 560 px, sticky `.page-header` with back
   button, title, and optional count, cards and `.split` rows with label on the
   left and control on the right, and a 4:3 expanded image frame per camera row.

@@ -73,7 +73,7 @@ first and then on to the next camera. The menu has **Refresh**, **Roads** and
 - **Roads:** search, favorites, and every road with its cameras.
 - **Camera:** the live picture and its conditions, a heart to save it, and
   **Show on glasses** to open it there.
-- **Settings:** your WSDOT access code, the glasses connection and battery, the
+- **Settings:** your WSDOT access code (with a copy button), the glasses connection and battery, the
   three glasses switches, and a debug log.
 
 Your access code, favorites and settings are saved on your phone.
