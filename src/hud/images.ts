@@ -17,6 +17,7 @@ const CORNER_RADIUS = 8
 const GREY_STEP = 17 // 16 levels
 const DITHER = 0.6
 const STRIP_BRIGHTNESS = 0.3
+const FADE_BRIGHTNESS = 0.45 // next to the open camera; fades to black at the edge
 
 function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const canvas = document.createElement('canvas')
@@ -45,7 +46,7 @@ export function placement(sw: number, sh: number, dw: number, dh: number) {
 
 // Greyscale with a mild contrast stretch and light ordered dithering, matched
 // to the display's 16 levels.
-function toDisplayGrey(data: Uint8ClampedArray, width: number, brightness: number): void {
+function toDisplayGrey(data: Uint8ClampedArray, width: number, brightness: (y: number) => number): void {
   const histogram = new Uint32Array(256)
   const pixels = data.length / 4
   for (let i = 0; i < data.length; i += 4) {
@@ -69,7 +70,7 @@ function toDisplayGrey(data: Uint8ClampedArray, width: number, brightness: numbe
     const stretched = Math.min(255, Math.max(0, ((grey - low) / range) * 255))
     const mixed = 0.45 * grey + 0.55 * stretched
     const threshold = (BAYER[Math.floor(p / width) & 3][(p % width) & 3] + 0.5) / 16 - 0.5
-    const level = Math.round((mixed * brightness + threshold * GREY_STEP * DITHER) / GREY_STEP)
+    const level = Math.round((mixed * brightness(Math.floor(p / width)) + threshold * GREY_STEP * DITHER) / GREY_STEP)
     data[i] = data[i + 1] = data[i + 2] = Math.min(15, Math.max(0, level)) * GREY_STEP
     data[i + 3] = 255
   }
@@ -77,7 +78,7 @@ function toDisplayGrey(data: Uint8ClampedArray, width: number, brightness: numbe
 
 type Source = ImageBitmap | HTMLImageElement
 
-function renderPicture(source: Source, width: number, height: number, brightness = 1): HTMLCanvasElement {
+function renderPicture(source: Source, width: number, height: number, brightness = (_y: number) => 1): HTMLCanvasElement {
   const [canvas, ctx] = makeCanvas(width, height)
   ctx.fillStyle = '#000'
   ctx.fillRect(0, 0, width, height)
@@ -96,16 +97,21 @@ function renderPicture(source: Source, width: number, height: number, brightness
   return canvas
 }
 
-// The three ways a camera appears in the preview wheel: in full, and dimmed as
-// the previous one (its lower end) and the next one (its upper end).
-export async function renderWheel(source: Source, width: number, height: number, stripHeight: number): Promise<number[][]> {
-  const dim = renderPicture(source, width, height, STRIP_BRIGHTNESS)
-  const strip = (top: number) => {
+// The three ways a camera appears in the preview wheel: in full, and as the
+// previous one (its lower end) and the next one (its upper end), which are
+// dimmed and can fade to black away from the open camera.
+export async function renderWheel(source: Source, width: number, height: number, stripHeight: number, fade: boolean): Promise<number[][]> {
+  const strip = (top: number, slope: (part: number) => number) => {
+    const dim = renderPicture(source, width, height, (y) => {
+      if (!fade) return STRIP_BRIGHTNESS
+      const part = Math.min(1, Math.max(0, (y - top) / (stripHeight - 1)))
+      return FADE_BRIGHTNESS * slope(part)
+    })
     const [canvas, ctx] = makeCanvas(width, stripHeight)
     ctx.drawImage(dim, 0, -top)
     return toPNG(canvas)
   }
-  return Promise.all([toPNG(renderPicture(source, width, height)), strip(height - stripHeight), strip(0)])
+  return Promise.all([toPNG(renderPicture(source, width, height)), strip(height - stripHeight, (part) => part), strip(0, (part) => 1 - part)])
 }
 
 // Renders one image across a grid of tiles, in row order.
@@ -120,6 +126,19 @@ export async function renderTiles(source: Source, grid: TileGrid): Promise<numbe
     }
   }
   return tiles
+}
+
+// Draws an icon in the top left of an image container.
+export async function renderIcon(svg: string, size: number, container: number): Promise<number[]> {
+  const image = new Image()
+  image.src = `data:image/svg+xml,${encodeURIComponent(
+    svg.replace('currentColor', '#fff').replace('shape-rendering="crispEdges"', ''))}`
+  await image.decode()
+  const [canvas, ctx] = makeCanvas(container, container)
+  ctx.fillStyle = '#000'
+  ctx.fillRect(0, 0, container, container)
+  ctx.drawImage(image, 0, 0, size, size)
+  return toPNG(canvas)
 }
 
 const blanks = new Map<string, Promise<number[]>>()

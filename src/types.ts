@@ -24,3 +24,10 @@ export type LoadStatus =
 export function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
+
+// What the camera preview on the glasses shows; switched in the phone settings.
+export interface GlassesOptions {
+  carousel: boolean // previous and next camera above and below the open one
+  fade: boolean // those two fade to black instead of being evenly dim
+  icons: boolean // icon beside the group name
+}

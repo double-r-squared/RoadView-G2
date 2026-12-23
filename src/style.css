@@ -145,6 +145,12 @@ h2 { display: flex; align-items: center; gap: 8px; }
   .row:hover, .icon-button:hover { background: var(--surface-light); }
 }
 
+/* On and off differ by position and fill, not only by color. */
+.switch { flex: none; width: 40px; height: 24px; padding: 3px; border-radius: 6px; background: var(--surface-lighter); }
+.switch::before { content: ''; display: block; width: 18px; height: 18px; border-radius: 4px; background: var(--dim); transition: transform 0.15s; }
+[aria-checked='true'] > .switch { background: var(--yellow); }
+[aria-checked='true'] > .switch::before { background: #1a1a1a; transform: translateX(16px); }
+
 .camera-head { display: flex; align-items: center; padding-right: 6px; }
 .camera-detail { padding: 0 16px 16px; }
 .frame {

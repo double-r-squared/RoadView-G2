@@ -2,7 +2,7 @@ import { AccessCodeError, fetchRoads } from './api'
 import { conditionsFor, fetchConditions, type ConditionData, type Conditions } from './conditions'
 import { log } from './debug'
 import { searchCameras } from './search'
-import { errorText, type CameraEntry, type LoadStatus, type Road, type Theme } from './types'
+import { errorText, type CameraEntry, type GlassesOptions, type LoadStatus, type Road, type Theme } from './types'
 
 export interface KeyValueStorage {
   get(key: string): Promise<string>
@@ -18,6 +18,22 @@ function parseIDs(raw: string): number[] {
   }
 }
 
+const DEFAULT_OPTIONS: GlassesOptions = { carousel: true, fade: true, icons: false }
+
+function parseOptions(raw: string): GlassesOptions {
+  const options = { ...DEFAULT_OPTIONS }
+  try {
+    const saved = JSON.parse(raw) as Partial<Record<string, unknown>> | null
+    for (const key of Object.keys(options) as (keyof GlassesOptions)[]) {
+      const value = saved?.[key]
+      if (typeof value === 'boolean') options[key] = value
+    }
+  } catch {
+    // nothing saved yet
+  }
+  return options
+}
+
 const CONDITIONS_TTL_MS = 2 * 60_000
 
 // App state shared by the phone UI and the glasses HUD.
@@ -26,6 +42,7 @@ export class Store {
   favoriteIDs: number[] = []
   accessCode = ''
   theme: Theme = 'dark'
+  options: GlassesOptions = DEFAULT_OPTIONS // replaced, never changed in place
   query = '' // search text, shared by the phone and the glasses
   results: CameraEntry[] = []
   status: LoadStatus = { kind: 'idle' }
@@ -51,12 +68,13 @@ export class Store {
 
   async restore(storage: KeyValueStorage): Promise<void> {
     const read = (key: string) => storage.get(key).then((v) => v ?? '', () => '')
-    const [code, favorites, theme] = await Promise.all(
-      ['accessCode', 'favorites', 'theme'].map(read),
+    const [code, favorites, theme, options] = await Promise.all(
+      ['accessCode', 'favorites', 'theme', 'glassesOptions'].map(read),
     )
     this.storage = storage
     this.accessCode = code
     this.favoriteIDs = parseIDs(favorites)
+    this.options = parseOptions(options)
     if (theme === 'light' || theme === 'dark' || theme === 'system') this.theme = theme
     this.changed()
   }
@@ -155,6 +173,12 @@ export class Store {
   setTheme(theme: Theme): void {
     this.theme = theme
     this.save('theme', theme)
+    this.changed()
+  }
+
+  setOption(key: keyof GlassesOptions, on: boolean): void {
+    this.options = { ...this.options, [key]: on }
+    this.save('glassesOptions', JSON.stringify(this.options))
     this.changed()
   }
 }

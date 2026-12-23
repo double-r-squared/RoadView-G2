@@ -3,9 +3,10 @@ import { log } from '../debug'
 import { spokenQuery } from '../search'
 import type { Voice } from '../speech'
 import type { Store } from '../store'
-import { errorText, type CameraEntry, type Road } from '../types'
+import { errorText, type CameraEntry, type GlassesOptions, type Road } from '../types'
 import type { Display, ImageBox, Page, TextBox } from './display'
-import { blankTile, renderTiles, renderWheel, type TileGrid } from './images'
+import { groupIcon, iconSVG, type GroupIcon } from './group-icon'
+import { blankTile, renderIcon, renderTiles, renderWheel, type TileGrid } from './images'
 import type { HudInput } from './input'
 import { alignRight, clock, fit, listeningRule, MARKER_W, navText, plural, RULE, shortTitle, workingRule } from './text'
 
@@ -59,6 +60,8 @@ const STRIPS = [ // tile: place in what renderWheel() returns
   { name: 'below', step: 1, tile: 2, y: H - STRIP_H },
 ]
 const EXPANDED_Y = 36
+const ICON: ImageBox = { name: 'icon', x: 0, y: 6, w: 20, h: 20 } // left of the group name
+const ICON_SIZE = 18
 const TEMP_W = 80
 const SIDE_X = EXPANDED.cols * EXPANDED.width + 4
 
@@ -93,6 +96,7 @@ export class Hud {
   private openID = 0 // camera on screen, to find it again when the list changes
   private grid: TileGrid | null = null
   private info: CameraInfo = NO_INFO // shown for the open camera
+  private lastOptions!: GlassesOptions // set by start()
   private lastConditions: unknown = null
   private note = '' // text over the picture
   // Pictures ready to send, kept as long as their snapshot is.
@@ -115,6 +119,7 @@ export class Hud {
     this.lastRoads = this.store.roads
     this.lastFavorites = this.store.favoriteIDs
     this.lastResults = this.store.results
+    this.lastOptions = this.store.options
     this.store.subscribe(() => this.onStoreChange())
     setInterval(() => this.tick(), 5_000)
     this.showFolders()
@@ -348,6 +353,7 @@ export class Hud {
         images: tileBoxes(EXPANDED, 0, EXPANDED_Y),
       })
     } else {
+      const icon = this.store.options.icons ? this.iconFor(folder) : null
       const sideX = WHEEL_X + PREVIEW.width + 2
       const list = this.navBox(this.cameraLabels(folder), index, NAV_W)
       this.show({
@@ -362,12 +368,31 @@ export class Hud {
         ],
         images: [
           ...tileBoxes(PREVIEW, WHEEL_X, WHEEL_Y),
-          ...STRIPS.map(({ name, y }) => ({ name, x: WHEEL_X, y, w: PREVIEW.width, h: STRIP_H })),
+          ...(this.store.options.carousel
+            ? STRIPS.map(({ name, y }) => ({ name, x: WHEEL_X, y, w: PREVIEW.width, h: STRIP_H }))
+            : []),
+          ...(icon ? [ICON] : []),
         ],
       })
+      if (icon) void this.drawIcon(folder, icon)
     }
     if (scrolling && note) this.settleTimer = setTimeout(() => this.loadImage(), SETTLE_MS)
     else this.loadImage()
+  }
+
+  private iconFor(folder: string): GroupIcon | null {
+    if (folder === FAVORITES) return 'favorites'
+    if (folder === SEARCH) return 'search'
+    return groupIcon(folder, this.cameras(folder))
+  }
+
+  private async drawIcon(folder: string, icon: GroupIcon): Promise<void> {
+    try {
+      const png = await renderIcon(iconSVG(icon), ICON_SIZE, ICON.w)
+      if (this.screen.name === 'cameras' && this.screen.folder === folder) this.display.image(ICON.name, png)
+    } catch (err) {
+      log(`[hud] Icon ${icon}: ${errorText(err)}`)
+    }
   }
 
   private cameraLabels(folder: string): string[] {
@@ -497,11 +522,12 @@ export class Hud {
   }
 
   private async prepare(camera: CameraEntry, grid: TileGrid, fresh = false): Promise<number[][]> {
+    const { ready } = this // replaced when the look of the pictures changes
     const snapshot = await fetchSnapshot(camera.imageURL, fresh)
     const tiles = grid === PREVIEW
-      ? await renderWheel(snapshot.image, grid.width, grid.height, STRIP_H)
+      ? await renderWheel(snapshot.image, grid.width, grid.height, STRIP_H, this.store.options.fade)
       : await renderTiles(snapshot.image, grid)
-    this.ready.set(snapshot, (this.ready.get(snapshot) ?? new Map()).set(grid, tiles))
+    ready.set(snapshot, (ready.get(snapshot) ?? new Map()).set(grid, tiles))
     return tiles
   }
 
@@ -520,10 +546,12 @@ export class Hud {
       ...(grid === PREVIEW ? [[0, other] as [number, TileGrid]] : []),
       ...BUFFER.map((step): [number, TileGrid] => [step, other]),
     ]
-    const strips = grid === PREVIEW && cameras.length > 1 ? STRIPS : []
-    const showStrips = (only?: number) => strips.forEach(({ name, step, tile }) => {
-      const tiles = this.readyTiles(cameras[wrap(index + step, cameras.length)], PREVIEW)
-      if (tiles && (only === undefined || only === step)) this.display.image(name, tiles[tile])
+    const strips = grid === PREVIEW && this.store.options.carousel && cameras.length > 1 ? STRIPS : []
+    // With two cameras, the previous and the next one are the same.
+    const showStrips = (only?: CameraEntry) => strips.forEach(({ name, step, tile }) => {
+      const camera = cameras[wrap(index + step, cameras.length)]
+      const tiles = this.readyTiles(camera, PREVIEW)
+      if (tiles && (!only || only === camera)) this.display.image(name, tiles[tile])
     })
     showStrips()
     for (const [step, size] of wanted) {
@@ -532,7 +560,7 @@ export class Hud {
       if (!camera || this.readyTiles(camera, size)) continue
       try {
         await this.prepare(camera, size)
-        if (id === this.loadID && size === grid) showStrips(step)
+        if (id === this.loadID && size === grid) showStrips(camera)
       } catch (err) {
         log(`[hud] Buffer ${camera.title}: ${errorText(err)}`)
         const strip = strips.find((s) => s.step === step)
@@ -605,6 +633,10 @@ export class Hud {
     this.lastFavorites = favoriteIDs
     const conditionsChanged = this.store.conditionData !== this.lastConditions
     this.lastConditions = this.store.conditionData
+    const { options } = this.store
+    const optionsChanged = options !== this.lastOptions
+    if (options.fade !== this.lastOptions.fade) this.ready = new WeakMap()
+    this.lastOptions = options
     const { screen } = this
 
     if (screen.name === 'folders') {
@@ -623,6 +655,7 @@ export class Hud {
       const index = found >= 0 ? found : screen.folder === SEARCH ? 0 : Math.min(screen.index, cameras.length - 1)
       return this.showCameras(screen.folder, index, screen.view)
     }
+    if (optionsChanged && screen.view !== 'expanded') return this.showCameras(screen.folder, screen.index, screen.view)
     if (conditionsChanged) this.updateInfo()
   }
 }

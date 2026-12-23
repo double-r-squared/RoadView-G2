@@ -8,7 +8,8 @@ const { snapshots, fetched } = vi.hoisted(() => ({ snapshots: new Map<string, ob
 vi.mock('../src/hud/images', () => ({
   blankTile: async () => [0],
   renderTiles: async () => [[1], [1], [1], [1]],
-  renderWheel: async (image: { url: string }) => [[1, +image.url], [2, +image.url], [3, +image.url]],
+  renderIcon: async () => [9],
+  renderWheel: async (image: { url: string }, _w: number, _h: number, _strip: number, fade: boolean) => !fade ? [[7], [7], [7]] : [[1, +image.url], [2, +image.url], [3, +image.url]],
 }))
 vi.mock('../src/api', () => ({
   cachedSnapshot: (url: string) => snapshots.get(url) ?? null,
@@ -193,6 +194,33 @@ describe('glasses navigation', () => {
     expect(display.boxes.get('side')).toBe('')
     expect(display.pictures).toMatchObject({ 'tile-0': [1, 5], above: [2, 4], below: [3, 6] })
     expect(display.selected).toBe('Cam 5')
+  })
+
+  it('follows the settings while a camera is open', async () => {
+    send('down', 'click', 'down', 'click')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(display.pictures.icon).toBeUndefined()
+    store.setOption('icons', true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(display.images).toEqual(['288x144', '288x66', '288x66', '20x20'])
+    expect(display.pictures.icon).toEqual([9])
+    expect(display.pictures.above[0]).toBe(2)
+    store.setOption('fade', false)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(display.pictures.above).toEqual([7])
+    store.setOption('carousel', false)
+    expect(display.images).toEqual(['288x144', '20x20'])
+    expect(display.selected).toBe('Cam 2')
+    expect(display.bordered).toEqual(['focus'])
+    send('click')
+    expect(display.images).toEqual(Array(4).fill('192x120'))
+    const { pages } = display
+    store.setOption('carousel', true) // not visible here, so nothing is redrawn
+    expect(display.pages).toBe(pages)
+    send('back')
+    expect(display.images).toHaveLength(4)
+    send('back')
+    expect(display.images).toEqual([]) // no icons in the main list
   })
 
   it('stays put when favorites is empty', () => {

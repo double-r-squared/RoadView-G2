@@ -96,8 +96,18 @@ Favorites, every road folder, and Search results use this same camera list.
 | `side` | text | 447,72,127,144 | Short facts beside the picture, one per line: temperature, traffic per direction, sky, wind, number of alerts. |
 | `focus` | text (border) | 154,69,422,150 | Empty box that outlines the open camera. Only while the preview is entered. |
 | `tile-0` | image | 157,72,288,144 | The open camera: one image of the largest size allowed, so it does not tear. |
-| `above` | image | 157,0,288,66 | Lower end of the previous camera's picture, dimmed and cut off by the display's edge. |
-| `below` | image | 157,222,288,66 | Upper end of the next camera's picture, dimmed and cut off the same way. |
+| `above` | image | 157,0,288,66 | Lower end of the previous camera's picture, dimmed, fading to black at the display's edge. |
+| `below` | image | 157,222,288,66 | Upper end of the next camera's picture, fading the same way. |
+| `icon` | image | 0,6,20,20 | Group icon, 18 px, in the free space left of the group name. Only with the Group icons setting. |
+
+Three switches in the phone settings change this screen right away
+(`GlassesOptions` in `src/types.ts`, saved as `glassesOptions`):
+
+- **Carousel** (on): `above` and `below`. Off leaves only the open camera, in the
+  same place.
+- **Fade edges** (on): those two fade to black; off, they are evenly dim (30%).
+- **Group icons** (off): `icon`, for favorites, search, highways, ferries and
+  airports (`src/hud/group-icon.ts`). Never shown in the folder list.
 
 ### Cameras (expanded)
 

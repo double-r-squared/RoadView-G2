@@ -34,6 +34,20 @@ describe('store', () => {
     expect(store.favoriteIDs).toEqual([1, 2])
   })
 
+  it('remembers the glasses settings and ignores bad ones', async () => {
+    const store = new Store()
+    await store.restore(memory({ glassesOptions: '{"fade":false,"icons":"yes","other":true}' }))
+    expect(store.options).toEqual({ carousel: true, fade: false, icons: false })
+    await store.restore(memory({ glassesOptions: 'null' }))
+    expect(store.options).toEqual({ carousel: true, fade: true, icons: false })
+    const saved: Record<string, string> = {}
+    await store.restore({ get: async (key) => saved[key] ?? '', set: async (key, value) => { saved[key] = value } })
+    store.setOption('carousel', false)
+    const next = new Store()
+    await next.restore({ get: async (key) => saved[key] ?? '', set: async () => {} })
+    expect(next.options.carousel).toBe(false)
+  })
+
   it('keeps the loaded list when a refresh fails', async () => {
     const store = new Store()
     await store.restore(memory())

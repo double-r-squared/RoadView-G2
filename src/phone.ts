@@ -17,7 +17,7 @@ import { clearLog, logEntries, onLogChange } from './debug'
 import { plural } from './hud/text'
 import { searchRoads } from './search'
 import type { Store } from './store'
-import type { CameraEntry, Road, Theme } from './types'
+import type { CameraEntry, GlassesOptions, Road, Theme } from './types'
 
 export interface GlassesLink {
   connected: boolean
@@ -293,7 +293,7 @@ export class PhoneUI {
 
   private settingsView(): HTMLElement[] {
     return [this.header('Settings'), el('main', '',
-      this.accessCard(), this.glassesCard(), this.logCard())]
+      this.accessCard(), this.glassesCard(), this.optionsCard(), this.logCard())]
   }
 
   private cardTitle(title: string, dot?: 'good' | 'bad' | 'idle'): HTMLElement {
@@ -347,6 +347,27 @@ export class PhoneUI {
       el('div', '', this.cardTitle('Glasses', glasses.connected ? 'good' : 'bad'),
         glasses.detail && el('p', 'dim', glasses.detail)),
       !glasses.connected && button('button yellow', () => void glasses.connect(), icon(glassesIcon), 'Connect'))
+  }
+
+  // Switches for the camera preview on the glasses, applied right away.
+  private optionsCard(): HTMLElement {
+    const { options } = this.store
+    return el('section', 'card list',
+      this.optionRow('carousel', 'Carousel', 'Show the previous and next camera above and below'),
+      this.optionRow('fade', 'Fade edges', 'Fade those two to black', !options.carousel),
+      this.optionRow('icons', 'Group icons', 'Show an icon beside the road or group name'))
+  }
+
+  private optionRow(key: keyof GlassesOptions, title: string, detail: string, disabled = false): HTMLElement {
+    const on = this.store.options[key]
+    const row = button('row', () => this.store.setOption(key, !on),
+      el('span', 'row-text', el('span', 'title', title), el('span', 'dim', detail)),
+      el('span', 'switch'))
+    row.id = `option-${key}`
+    row.disabled = disabled
+    row.setAttribute('role', 'switch')
+    row.setAttribute('aria-checked', String(on))
+    return row
   }
 
   private logCard(): HTMLElement {
