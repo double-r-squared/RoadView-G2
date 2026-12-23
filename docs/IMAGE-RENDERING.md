@@ -17,7 +17,7 @@ container rules, see `EVEN-HUB.md`.
   become `Camera <id>`. HTTP 400/401 throws `AccessCodeError`; other non-OK
   responses report `WSDOT returned <status>`.
 - Camera images are decoded with `createImageBitmap` into `Snapshot { image,
-  fetchedAt }`. Decode failures report `Image could not be read`; non-OK image
+  fetchedAt }`. A picture `createImageBitmap` refuses is decoded again as an `<img>`; if that fails too it reports `Image could not be read`; non-OK image
   responses report `Image unavailable (<status>)`.
 - Snapshots are cached in memory for **60 seconds** (`IMAGE_TTL_MS = 60_000`)
   with at most **24** entries (`MAX_CACHED_IMAGES = 24`); oldest entries are
@@ -33,10 +33,11 @@ black background, converts it to the display's 16 grey levels, masks 8 px
 rounded corners, then cuts the grid row by row into separate PNG tiles. See
 `EVEN-HUB.md` for the SDK image payload details.
 
-- **Placement**: the preview is 4:3 and the expanded grid is 1.52:1. If the source
-  aspect ratio is within the 0.96-1.04 mismatch band (`(sw/sh)/(dw/dh)`), the image is scaled to
-  cover and cropped slightly; otherwise it is scaled to fit and letterboxed on
-  black. It is never stretched.
+- **Placement**: every picture fills its grid, cropped but never stretched. The
+  preview is 2:1 and the expanded picture 1.6:1; WSDOT mostly sends 1.35:1 and
+  1.6:1. The time is printed along the bottom, so a taller picture loses its
+  top: in the preview about 33% at 1.35:1 and 20% at 1.6:1, expanded 16% and 0.
+  Wider ones lose both sides equally; upright ones are cropped around the middle.
 - **Grey conversion**: `grey = round(0.4 R + 0.5 G + 0.1 B)`.
 - **Contrast**: find the 2nd and 98th percentiles; `range = max(32, p98 - p02)`;
   stretch to 0-255; mix `0.45 * grey + 0.55 * stretched`.
@@ -45,12 +46,26 @@ rounded corners, then cuts the grid row by row into separate PNG tiles. See
   multiplied by `GREY_STEP = 17` (16 levels).
 - **Tiles**: the grid is split in row order. `blankTile(w, h)` is a cached fully
   transparent PNG used to clear old tiles.
+- The preview is one image on purpose: tiles are sent one after another, which
+  shows as tearing while scrolling. The expanded picture is larger than one
+  image container allows (288x144), so it uses four.
 - Tile grids used by the HUD:
 
 | Screen | Grid | Tile size | Total size |
 | --- | --- | --- | --- |
-| Cameras preview | 1 col x 2 rows | 288x108 | 288x216 |
-| Cameras expanded | 2x2 | 192x126 | 384x252 |
+| Cameras preview | 1 image | 288x144 | 288x144 |
+| Cameras expanded | 2x2 | 192x120 | 384x240 |
+
+## Buffer
+
+After a picture is shown, the next two and the previous one are fetched and
+converted to tiles, one at a time (`fillBuffer()` in `src/hud/hud.ts`). All four
+are kept in both sizes, so expanding does not wait either. Moving to
+a ready camera sends its picture at once, without the 400 ms settle delay or
+blanking the old one. Ready tiles last as long as their snapshot (60 s).
+
+The buffer lives on the phone because the glasses cannot hold hidden pictures:
+`zOrderIndex` can only be set by create or rebuild, and a rebuild clears images.
 
 ## Refresh and clear behavior
 

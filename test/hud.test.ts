@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Display } from '../src/hud/display'
 import { placement } from '../src/hud/images'
 import { toInput } from '../src/hud/input'
-import { navText, navWindow, shortTitle } from '../src/hud/text'
+import { alignRight, clamp, navText, navWindow, shortTitle } from '../src/hud/text'
 
 const flush = () => new Promise((done) => setTimeout(done, 150))
 
@@ -27,6 +27,21 @@ describe('menu text', () => {
     expect(navWindow(0, 0)).toMatchObject({ start: 0, end: 0, above: false, below: false })
   })
 
+  it('lines up right edges', () => {
+    for (const text of ['8°F', '-12°F']) expect(Math.abs(getTextWidth(alignRight(text, 76)) - 74)).toBeLessThanOrEqual(3)
+    expect(alignRight('', 76)).toBe('')
+  })
+
+  it('wraps and cuts text to a few lines', () => {
+    const text = 'ALERT: ' + 'The right lane is closed. '.repeat(9)
+    const lines = clamp(text, 360, 2).split('\n')
+    expect(lines).toHaveLength(2)
+    expect(lines[1]).toMatch(/(\.\.\.|…)$/)
+    for (const line of lines) expect(getTextWidth(line)).toBeLessThanOrEqual(360)
+    expect(clamp('Short', 360, 2)).toBe('Short')
+    expect(clamp('', 360, 2)).toBe('')
+  })
+
   it('shortens WSDOT titles', () => {
     expect(shortTitle('I-5 at MP 163.7: Spokane St')).toBe('Spokane St')
     expect(shortTitle('Stevens Pass')).toBe('Stevens Pass')
@@ -35,11 +50,17 @@ describe('menu text', () => {
 })
 
 describe('image placement', () => {
-  it('never stretches', () => {
-    for (const [w, h] of [[335, 249], [1920, 1080], [400, 900]]) {
-      const p = placement(w, h, 384, 288)
+  it('fills the frame without stretching, and keeps the time stamp', () => {
+    for (const [w, h] of [[335, 249], [335, 209], [1920, 1080], [400, 900], [800, 300]]) {
+      const p = placement(w, h, 384, 240)
       expect(p.w / p.h).toBeCloseTo(w / h)
+      expect(p.x).toBeLessThanOrEqual(0)
+      expect(p.y).toBeLessThanOrEqual(0)
+      expect(p.x + p.w).toBeGreaterThanOrEqual(384 - 0.01)
+      expect(p.y + p.h).toBeGreaterThanOrEqual(240 - 0.01)
     }
+    const tall = placement(335, 249, 384, 240)
+    expect(tall.y + tall.h).toBeCloseTo(240)
   })
 })
 
@@ -85,6 +106,15 @@ describe('display queue', () => {
     display.text('nav', '2')
     await flush()
     expect(calls).toEqual(['create', 'text:2', 'image:tile-0'])
+  })
+
+  it('lets one text box take the input instead of the hidden one', async () => {
+    const { bridge, display } = setup()
+    display.show({ ...page, capture: 'nav' })
+    await flush()
+    const spec = bridge.createStartUpPageContainer.mock.calls[0][0]
+    expect(spec.textObject.map((t: any) => [t.containerName, t.isEventCapture])).toEqual([['nav', 1]])
+    expect(spec.containerTotalNum).toBe(2)
   })
 
   it('drops work queued for a page that was replaced', async () => {

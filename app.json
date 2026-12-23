@@ -9,7 +9,7 @@
   "permissions": [
     {
       "name": "network",
-      "desc": "Loads the WSDOT camera list and live camera images through the Road View proxy, and turns voice searches into text.",
+      "desc": "Loads the WSDOT camera list, live camera images, traffic, weather and alerts through the Road View proxy, and turns voice searches into text.",
       "whitelist": [
         "https://roadview-proxy.roadview.workers.dev",
         "https://roadview-proxy.roadview.workers.dev/*",

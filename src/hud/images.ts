@@ -32,15 +32,14 @@ async function toPNG(canvas: HTMLCanvasElement): Promise<number[]> {
   return Array.from(new Uint8Array(await blob.arrayBuffer()))
 }
 
-// Crops slightly when the shapes nearly match, otherwise letterboxes. Never
-// stretches.
+// Fills the frame without stretching, so every camera looks the same. WSDOT
+// prints the time along the bottom, so a taller picture loses its top. An
+// upright one would lose too much there and is cropped around its middle.
 export function placement(sw: number, sh: number, dw: number, dh: number) {
-  const mismatch = (sw / sh) / (dw / dh)
-  const cover = mismatch > 0.96 && mismatch < 1.04
-  const scale = cover ? Math.max(dw / sw, dh / sh) : Math.min(dw / sw, dh / sh)
+  const scale = Math.max(dw / sw, dh / sh)
   const w = sw * scale
   const h = sh * scale
-  return { x: (dw - w) / 2, y: (dh - h) / 2, w, h }
+  return { x: (dw - w) / 2, y: sw > sh ? dh - h : (dh - h) / 2, w, h }
 }
 
 // Greyscale with a mild contrast stretch and light ordered dithering, matched
@@ -76,7 +75,7 @@ function toDisplayGrey(data: Uint8ClampedArray, width: number): void {
 }
 
 // Renders one image across a grid of tiles, in row order.
-export async function renderTiles(source: ImageBitmap, grid: TileGrid): Promise<number[][]> {
+export async function renderTiles(source: ImageBitmap | HTMLImageElement, grid: TileGrid): Promise<number[][]> {
   const width = grid.cols * grid.width
   const height = grid.rows * grid.height
   const [canvas, ctx] = makeCanvas(width, height)

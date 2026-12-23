@@ -3,6 +3,9 @@ export interface CameraEntry {
   title: string
   imageURL: string
   road: string
+  latitude?: number
+  longitude?: number
+  milepost?: number
 }
 
 export interface Road {

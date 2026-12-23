@@ -76,6 +76,8 @@ export class PhoneUI {
     this.searchInput.focus()
   })
   private readonly searchField = el('div', 'search', icon(searchIcon), this.searchInput, this.clearSearch)
+  private lastConditions: unknown = null
+  private readonly conditions = el('div', 'conditions')
   private readonly rootContent = el('div', 'stack')
 
   constructor(
@@ -83,7 +85,14 @@ export class PhoneUI {
     private readonly store: Store,
     private readonly glasses: GlassesLink,
   ) {
-    store.subscribe(() => this.render())
+    store.subscribe(() => {
+      // New conditions alone must not redraw the page and reload the picture.
+      const { conditionData } = store
+      const onlyConditions = conditionData && conditionData !== this.lastConditions
+      this.lastConditions = conditionData
+      if (onlyConditions) this.updateConditions()
+      else this.render()
+    })
     this.render()
   }
 
@@ -237,6 +246,7 @@ export class PhoneUI {
     const favorite = this.store.isFavorite(camera.cameraID)
     const toggle = button('row', () => {
       this.openCamera = open ? null : camera.cameraID
+      if (!open) this.store.refreshConditions()
       this.render()
     }, el('span', 'row-text',
       el('span', 'title', camera.title),
@@ -249,7 +259,18 @@ export class PhoneUI {
     return el('div', 'camera', el('div', 'camera-head', toggle, heart), open && this.cameraDetail(camera))
   }
 
+  // Traffic, weather and alerts for the open camera.
+  private updateConditions(): void {
+    const camera = this.store.roads.flatMap((r) => r.cameras).find((c) => c.cameraID === this.openCamera)
+    const known = camera && this.store.conditions(camera)
+    this.conditions.replaceChildren(...(known ? [
+      ...[known.temperature, ...known.traffic, ...known.road, ...known.sky, ...known.wind].filter(Boolean).map((line) => el('p', '', line)),
+      ...known.alerts.map((text) => el('p', 'alert', text)),
+    ] : []))
+  }
+
   private cameraDetail(camera: CameraEntry): HTMLElement {
+    this.updateConditions()
     const frame = el('div', 'frame', 'Loading image...')
     const img = new Image()
     img.alt = camera.title
@@ -260,8 +281,10 @@ export class PhoneUI {
     show.disabled = !this.glasses.connected
     return el('div', 'camera-detail',
       frame,
+      this.conditions,
       el('div', 'actions', show, iconButton(refreshIcon, 'Refresh image', () => {
         this.imageVersion = Date.now()
+        this.store.refreshConditions(true)
         this.render()
       })))
   }

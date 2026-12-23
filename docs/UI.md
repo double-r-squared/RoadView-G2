@@ -57,7 +57,7 @@ one yellow action color, and pixel icons from even-toolkit under MIT.
 
 Navigation is **Folders** (Favorites first, then every road) -> **Cameras**
 (list with a live preview) -> the preview, **entered** (the border moves from
-the list to the preview, as in Autumn G2) -> the same camera **expanded** (384x252 image with
+the list to the preview, as in Autumn G2) -> the same camera **expanded** (384x240 image with
 a text column on the right). Favorites is a folder like any other; an empty
 Favorites folder does not open. **Search** opens from the menu or by holding;
 its results open as a Cameras list in the `Search` folder.
@@ -80,8 +80,8 @@ its results open as a Cameras list in the `Search` folder.
 
 | Name | Type | x,y,w,h | Purpose |
 | --- | --- | --- | --- |
-| `nav` | text (border) | 0,0,160,288 | Favorites + road list, `>` selection, scrolling arrows. |
-| `preview` | text | 164,0,412,250 | Selected folder summary: count and up to 4 titles, or loading/error/empty text. |
+| `nav` | text (border) | 0,0,150,288 | Favorites + road list, `>` selection, scrolling arrows. |
+| `preview` | text | 154,0,422,250 | Selected folder summary: count and up to 4 titles, or loading/error/empty text. |
 | `clock` | text | 476,248,100,40 | Current time, updated every 5 s. |
 
 ### Cameras (list)
@@ -90,23 +90,45 @@ Favorites, every road folder, and Search results use this same camera list.
 
 | Name | Type | x,y,w,h | Purpose |
 | --- | --- | --- | --- |
-| `header` | text | 4,0,196,31 | Folder name, brightness 4. |
-| `nav` | text | 0,31,200,257 | Camera list, `>` selection, scrolling arrows. Brightness 2; has the border until the preview is entered. |
-| `note` | text | 204,36,372,60 | Loading or error text; empty once the picture is shown. |
-| `focus` | text (border) | 204,0,372,288 | Empty box that outlines the preview. Only while the preview is entered. |
-| `tile-0` | image | 210,36,288,108 | Top tile of the 288x216 live preview. |
-| `tile-1` | image | 210,144,288,108 | Bottom tile of the 288x216 live preview. |
+| `header` | text | 0-150,0,h 31 | Folder name, brightness 4, lined up with the names in the list (`LABEL_X`). |
+| `nav` | text | 0,31,150,257 | Camera list, `>` selection, scrolling arrows. Brightness 2; has the border until the preview is entered. |
+| `note` | text | over the picture, h 60 | Loading or error text; empty once the picture is shown. |
+| `info` | text | 155,179,420,87 | Conditions near the camera. List: the road report, cut to three lines by `clamp()`. Entered: all of it. Alerts are only counted here, in `side`. When entered and not empty, this box captures input so the glasses scroll it. |
+| `side` | text | 446,34,128,144 | Short facts beside the picture, one per line: temperature, traffic per direction, sky, wind, number of alerts. |
+| `focus` | text (border) | 154,31,422,257 | Empty box that outlines the preview. Only while the preview is entered. |
+| `tile-0` | image | 156,34,288,144 | The live preview: one image of the largest size allowed, so it does not tear. Without conditions it is centered in the pane: 221,87. |
 
 ### Cameras (expanded)
 
 | Name | Type | x,y,w,h | Purpose |
 | --- | --- | --- | --- |
-| `header` | text | 4,0,572,31 | `<camera name> · <road>`, above the picture. |
-| `tile-0` | image | 0,36,192,126 | Top-left tile of the 384x252 image. |
-| `tile-1` | image | 192,36,192,126 | Top-right tile. |
-| `tile-2` | image | 0,162,192,126 | Bottom-left tile. |
-| `tile-3` | image | 192,162,192,126 | Bottom-right tile. |
-| `note` | text | 388,36,188,252 | Loading, refreshing, or error text; empty once the picture is shown. No time: WSDOT prints it on the picture. |
+| `temp` | text | 496,0,80,31 | Temperature, right-aligned. |
+| `header` | text | 2,2,494,29 | `<road> · <camera name>` in line with the picture's left edge. Says `Refreshing...` during a refresh. |
+| `tile-0` | image | 0,36,192,120 | Top-left tile of the 384x240 image. |
+| `tile-1` | image | 192,36,192,120 | Top-right tile. |
+| `tile-2` | image | 0,156,192,120 | Bottom-left tile. |
+| `tile-3` | image | 192,156,192,120 | Bottom-right tile. |
+| `note` | text | 0,36,384,60 | Loading or error text; empty once the picture is shown. No time: WSDOT prints it on the picture. |
+| `info` | text | 388,30,188,258 | All conditions: one field per line, then each alert after a blank line, with `ALERT:` on its own line. Captures input when not empty. |
+
+### Conditions (`src/conditions.ts`)
+
+Four WSDOT sources, matched to a camera by road and distance:
+
+| Source | Limit | Shown |
+| --- | --- | --- |
+| Traffic flow | Same road, 0.5 mi, under 30 min old | Nearest station per direction: `NB: Clear`, `SB: Stop and go` |
+| Weather | 5 mi, under 3 h old | Temperature; `Wind: 5 mph` from 5 mph |
+| Mountain passes | Same road, 3 mi | `Road:` condition, and restrictions as alerts; temperature and `Sky:` if under 12 h old |
+| Alerts | Same road, 3 mi or spanning the camera's milepost | Up to 3, nearest first. Rest area, road report, pass report and special event notices are left out, as is work starting more than a day ahead |
+
+- `Store.refreshConditions()` runs when a camera is opened, at most every two
+  minutes unless Refresh is used. A source that fails keeps its last data.
+- When an entered or expanded camera has conditions, the glasses scroll the
+  text themselves and report a scroll only at its top or bottom, which moves to
+  the previous or next camera. Each move builds a new page so the text starts
+  at the top.
+- The phone shows the same text under the picture of the open camera.
 
 ### Search
 

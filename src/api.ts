@@ -41,7 +41,12 @@ interface WSDOTCamera {
   Title: string | null
   ImageURL: string | null
   IsActive: boolean
-  CameraLocation?: { RoadName?: string | null } | null
+  CameraLocation?: {
+    RoadName?: string | null
+    Latitude?: number | null
+    Longitude?: number | null
+    MilePost?: number | null
+  } | null
 }
 
 export function groupByRoad(raw: WSDOTCamera[]): Road[] {
@@ -55,6 +60,9 @@ export function groupByRoad(raw: WSDOTCamera[]): Road[] {
       title: cam.Title?.trim() || `Camera ${cam.CameraID}`,
       imageURL: cam.ImageURL,
       road,
+      latitude: cam.CameraLocation?.Latitude ?? undefined,
+      longitude: cam.CameraLocation?.Longitude ?? undefined,
+      milepost: cam.CameraLocation?.MilePost ?? undefined,
     })
     roads.set(road, list)
   }
@@ -63,13 +71,18 @@ export function groupByRoad(raw: WSDOTCamera[]): Road[] {
     .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
 }
 
-export async function fetchRoads(accessCode: string): Promise<Road[]> {
-  log('[api] Fetching camera list')
-  const res = await get(`${CAMERAS_URL}?AccessCode=${encodeURIComponent(accessCode)}`)
+export async function getJSON(url: string, accessCode: string): Promise<unknown[]> {
+  const res = await get(`${url}?AccessCode=${encodeURIComponent(accessCode)}`)
   if (res.status === 400 || res.status === 401) throw new AccessCodeError()
   if (!res.ok) throw new Error(`WSDOT returned ${res.status}`)
   const raw: unknown = await res.json().catch(() => null)
   if (!Array.isArray(raw)) throw new Error('Unexpected response from WSDOT')
+  return raw
+}
+
+export async function fetchRoads(accessCode: string): Promise<Road[]> {
+  log('[api] Fetching camera list')
+  const raw = await getJSON(CAMERAS_URL, accessCode)
   const roads = groupByRoad(raw as WSDOTCamera[])
   log(`[api] ${raw.length} cameras, ${roads.length} roads`)
   return roads
@@ -80,7 +93,7 @@ export async function fetchRoads(accessCode: string): Promise<Road[]> {
 // short enough that a "live" camera is never badly out of date.
 
 export interface Snapshot {
-  image: ImageBitmap
+  image: Picture
   fetchedAt: number
 }
 
@@ -95,14 +108,25 @@ export function cachedSnapshot(imageURL: string): Snapshot | null {
   return hit && Date.now() - hit.fetchedAt < IMAGE_TTL_MS ? hit : null
 }
 
-async function loadImage(imageURL: string): Promise<ImageBitmap | null> {
-  const res = await get(imageURL)
-  if (!res.ok) throw new Error(`Image unavailable (${res.status})`)
-  const blob = await res.blob()
-  return createImageBitmap(blob).catch((err) => {
-    log(`[image] Unreadable: ${blob.size} bytes, ${blob.type}, ${errorText(err)} ${imageURL}`)
-    return null
-  })
+type Picture = ImageBitmap | HTMLImageElement
+
+// Right after launch, WebKit sometimes refuses to decode a complete JPEG with
+// createImageBitmap. An <img> element decodes it another way.
+async function decode(blob: Blob): Promise<Picture> {
+  try {
+    return await createImageBitmap(blob)
+  } catch (err) {
+    log(`[image] Decoding again as <img>: ${blob.size} bytes, ${blob.type}, ${errorText(err)}`)
+    const url = URL.createObjectURL(blob)
+    try {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      return image
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+  }
 }
 
 export async function fetchSnapshot(imageURL: string, fresh = false): Promise<Snapshot> {
@@ -114,9 +138,11 @@ export async function fetchSnapshot(imageURL: string, fresh = false): Promise<Sn
   if (running) return running
 
   const request = (async () => {
-    // A download is sometimes unreadable and fine a moment later, so try twice.
-    const image = (await loadImage(imageURL)) ?? (await loadImage(imageURL))
-    if (!image) throw new Error('Image could not be read')
+    const res = await get(imageURL)
+    if (!res.ok) throw new Error(`Image unavailable (${res.status})`)
+    const image = await decode(await res.blob()).catch(() => {
+      throw new Error('Image could not be read')
+    })
     const snapshot = { image, fetchedAt: Date.now() }
     snapshots.delete(imageURL)
     snapshots.set(imageURL, snapshot)

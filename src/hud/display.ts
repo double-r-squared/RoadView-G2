@@ -37,6 +37,9 @@ export interface Page {
   text: TextBox[]
   images?: ImageBox[] // drawn below the text
   menu?: { id: number; name: string }[]
+  // Text box that receives input. The glasses scroll it when its text is too
+  // long, and only report a scroll at its top or bottom.
+  capture?: string
 }
 
 type BridgeDisplay = Pick<EvenAppBridge,
@@ -80,8 +83,8 @@ export class Display {
 
   show(page: Page): void {
     this.jobs = []
-    // Containers are drawn in zOrder: images, then text, then the invisible
-    // full-canvas box that receives all input.
+    // Containers are drawn in zOrder: images, then text, then an invisible
+    // full-canvas box that receives all input unless a text box does.
     const boxes: (TextBox | ImageBox)[] = [...(page.images ?? []), ...page.text]
     const ids = new Map(boxes.map((box, i) => [box.name, i + 1]))
     this.ids = ids
@@ -95,7 +98,7 @@ export class Display {
       height: box.h,
     })
     const spec = {
-      containerTotalNum: boxes.length + 1,
+      containerTotalNum: boxes.length + (page.capture ? 0 : 1),
       imageObject: (page.images ?? []).map((box) => new ImageContainerProperty(place(box))),
       textObject: [
         ...page.text.map((box) => new TextContainerProperty({
@@ -106,9 +109,9 @@ export class Display {
           borderRadius: box.border ? box.radius ?? 4 : 0,
           paddingLength: box.padding ?? 6,
           textColor: box.color ?? 4,
-          isEventCapture: 0,
+          isEventCapture: box.name === page.capture ? 1 : 0,
         })),
-        new TextContainerProperty({
+        ...(page.capture ? [] : [new TextContainerProperty({
           containerID: boxes.length + 1,
           containerName: 'capture',
           zOrderIndex: boxes.length,
@@ -119,7 +122,7 @@ export class Display {
           paddingLength: 0,
           content: ' ',
           isEventCapture: 1,
-        }),
+        })]),
       ],
       menuObject: page.menu && new MenuContainerProperty({
         menuItems: page.menu.map(({ id, name }) => ({ itemID: id, itemName: name })) as never,

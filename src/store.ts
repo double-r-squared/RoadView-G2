@@ -1,4 +1,5 @@
 import { AccessCodeError, fetchRoads } from './api'
+import { conditionsFor, fetchConditions, type ConditionData, type Conditions } from './conditions'
 import { log } from './debug'
 import { searchCameras } from './search'
 import { errorText, type CameraEntry, type LoadStatus, type Road, type Theme } from './types'
@@ -17,6 +18,8 @@ function parseIDs(raw: string): number[] {
   }
 }
 
+const CONDITIONS_TTL_MS = 2 * 60_000
+
 // App state shared by the phone UI and the glasses HUD.
 export class Store {
   roads: Road[] = []
@@ -26,11 +29,13 @@ export class Store {
   query = '' // search text, shared by the phone and the glasses
   results: CameraEntry[] = []
   status: LoadStatus = { kind: 'idle' }
+  conditionData: ConditionData | null = null
 
   private storage: KeyValueStorage | null = null
   private listeners = new Set<() => void>()
   private byID = new Map<number, CameraEntry>()
   private loadID = 0
+  private conditionsAt = 0
 
   subscribe(fn: () => void): void {
     this.listeners.add(fn)
@@ -76,6 +81,7 @@ export class Store {
       this.accessCode = code
       this.save('accessCode', code)
       this.setRoads(roads)
+      this.refreshConditions()
     } catch (err) {
       if (id !== this.loadID) return
       // Keep a new code when the network failed; drop it when WSDOT refused it.
@@ -89,8 +95,30 @@ export class Store {
     }
   }
 
+  // Called whenever a camera is opened, so data is only fetched while someone is
+  // looking. It is reused for two minutes unless a refresh is forced.
+  refreshConditions(force = false): void {
+    const code = this.accessCode
+    if (!code || (!force && Date.now() - this.conditionsAt < CONDITIONS_TTL_MS)) return
+    this.conditionsAt = Date.now()
+    void fetchConditions(code, this.conditionData).then((data) => {
+      if (code === this.accessCode) this.setConditions(data)
+    })
+  }
+
+  setConditions(data: ConditionData): void {
+    this.conditionData = data
+    this.changed()
+  }
+
+  conditions(camera: CameraEntry): Conditions | null {
+    return conditionsFor(camera, this.conditionData)
+  }
+
   clearAccessCode(): void {
     this.loadID++
+    this.conditionData = null
+    this.conditionsAt = 0
     this.accessCode = ''
     this.save('accessCode', '')
     this.roads = []

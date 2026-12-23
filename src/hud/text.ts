@@ -2,6 +2,7 @@ import { getTextWidth, pxTruncate } from '@evenrealities/pretext'
 
 export const LINE_HEIGHT = 27
 const MARKER = '> '
+export const MARKER_W = getTextWidth(MARKER)
 const NAV_ROWS = 7
 
 // The host font is proportional, so build indents and centering from spaces
@@ -14,6 +15,23 @@ const INDENT = spaces(getTextWidth(MARKER))
 
 export function fit(text: string, px: number): string {
   return pxTruncate(text.replace(/\s+/g, ' ').trim(), px)
+}
+
+// Wraps text to a few lines and ends it with "..." when it does not fit.
+export function clamp(text: string, px: number, maxLines: number): string {
+  const words = text.replace(/\s+/g, ' ').trim().split(' ')
+  const lines: string[] = []
+  while (words.length && lines.length < maxLines - 1) {
+    let line = words.shift()!
+    while (words.length && getTextWidth(`${line} ${words[0]}`) <= px) line += ` ${words.shift()}`
+    lines.push(fit(line, px))
+  }
+  if (words.length) lines.push(fit(words.join(' '), px))
+  return lines.join('\n')
+}
+
+export function alignRight(text: string, px: number): string {
+  return text && spaces(px - getTextWidth(text) - 2) + text
 }
 
 export interface NavWindow {
@@ -34,7 +52,7 @@ export function navWindow(count: number, index: number, rows = NAV_ROWS): NavWin
 export function navText(labels: readonly string[], index: number, px: number): string {
   const { start, end, above, below } = navWindow(labels.length, index)
   const arrow = (glyph: string) => spaces((px - getTextWidth(glyph)) / 2) + glyph
-  const labelPx = px - getTextWidth(MARKER)
+  const labelPx = px - MARKER_W
   const rows = labels.slice(start, end).map((label, i) =>
     (start + i === index ? MARKER : INDENT) + fit(label, labelPx))
   const scrolls = labels.length > NAV_ROWS
