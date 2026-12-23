@@ -22,8 +22,10 @@ const road = (name: string, ids: number[]): Road => ({
 class FakeDisplay {
   boxes = new Map<string, string>()
   images: string[] = []
+  bordered: string[] = []
   show(page: Page) {
     this.boxes = new Map(page.text.map((b) => [b.name, b.content]))
+    this.bordered = page.text.filter((b) => b.border).map((b) => b.name)
     this.images = (page.images ?? []).map((b) => `${b.w}x${b.h}`)
   }
   text(name: string, content: string) {
@@ -56,17 +58,26 @@ describe('glasses navigation', () => {
     return () => { vi.useRealTimers() }
   })
 
-  it('goes folder, camera list, expanded picture, and back the same way', () => {
+  it('goes folder, camera list, preview, expanded picture, and back', () => {
     expect(display.selected).toBe('Favorites')
     send('down', 'down')
     expect(display.selected).toBe('I-90')
     send('click', 'down')
     expect(display.selected).toBe('Cam 4')
     expect(display.images).toEqual(['288x108', '288x108'])
+    expect(display.boxes.get('header')).toBe('I-90')
+    expect(display.bordered).toEqual(['nav'])
     send('click')
-    expect(display.images).toEqual(Array(4).fill('192x144'))
-    expect(display.boxes.get('side')).toContain('Cam 4')
-    send('down', 'back')
+    expect(display.bordered).toEqual(['focus'])
+    send('down')
+    expect(display.selected).toBe('Cam 5')
+    expect(display.bordered).toEqual(['focus'])
+    send('up', 'click')
+    expect(display.images).toEqual(Array(4).fill('192x126'))
+    expect(display.boxes.get('header')).toBe('Cam 4 · I-90')
+    send('down')
+    expect(display.boxes.get('header')).toBe('Cam 5 · I-90')
+    send('back')
     expect(display.selected).toBe('Cam 5')
     send('back')
     expect(display.selected).toBe('I-90')
@@ -75,14 +86,21 @@ describe('glasses navigation', () => {
   })
 
   it('collapses the expanded picture with a click', () => {
-    send('down', 'click', 'click', 'click')
+    send('down', 'click', 'click', 'click', 'click')
     expect(display.selected).toBe('Cam 1')
+    expect(display.bordered).toEqual(['nav'])
+  })
+
+  it('leaves the entered preview with a double-tap', () => {
+    send('down', 'click', 'click', 'back')
+    expect(display.selected).toBe('Cam 1')
+    expect(display.bordered).toEqual(['nav'])
   })
 
   it('opens favorites like any folder, in saved order', () => {
     send('click')
     expect(display.selected).toBe('Cam 3')
-    expect(display.boxes.get('header')).toContain('I-90 · 1/2')
+    expect(display.boxes.get('header')).toBe('Favorites')
   })
 
   it('stays put when favorites is empty', () => {

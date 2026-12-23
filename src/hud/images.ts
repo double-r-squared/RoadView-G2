@@ -36,7 +36,7 @@ async function toPNG(canvas: HTMLCanvasElement): Promise<number[]> {
 // stretches.
 export function placement(sw: number, sh: number, dw: number, dh: number) {
   const mismatch = (sw / sh) / (dw / dh)
-  const cover = mismatch > 0.85 && mismatch < 1.18
+  const cover = mismatch > 0.96 && mismatch < 1.04
   const scale = cover ? Math.max(dw / sw, dh / sh) : Math.min(dw / sw, dh / sh)
   const w = sw * scale
   const h = sh * scale

@@ -1,4 +1,4 @@
-import type { CameraEntry, Road } from './types'
+import { errorText, type CameraEntry, type Road } from './types'
 import { log } from './debug'
 
 // WSDOT sends no CORS headers, so every request goes through a proxy: the Vite
@@ -95,6 +95,16 @@ export function cachedSnapshot(imageURL: string): Snapshot | null {
   return hit && Date.now() - hit.fetchedAt < IMAGE_TTL_MS ? hit : null
 }
 
+async function loadImage(imageURL: string): Promise<ImageBitmap | null> {
+  const res = await get(imageURL)
+  if (!res.ok) throw new Error(`Image unavailable (${res.status})`)
+  const blob = await res.blob()
+  return createImageBitmap(blob).catch((err) => {
+    log(`[image] Unreadable: ${blob.size} bytes, ${blob.type}, ${errorText(err)} ${imageURL}`)
+    return null
+  })
+}
+
 export async function fetchSnapshot(imageURL: string, fresh = false): Promise<Snapshot> {
   if (!fresh) {
     const hit = cachedSnapshot(imageURL)
@@ -104,14 +114,9 @@ export async function fetchSnapshot(imageURL: string, fresh = false): Promise<Sn
   if (running) return running
 
   const request = (async () => {
-    const res = await get(imageURL)
-    if (!res.ok) throw new Error(`Image unavailable (${res.status})`)
-    let image: ImageBitmap
-    try {
-      image = await createImageBitmap(await res.blob())
-    } catch {
-      throw new Error('Image could not be read')
-    }
+    // A download is sometimes unreadable and fine a moment later, so try twice.
+    const image = (await loadImage(imageURL)) ?? (await loadImage(imageURL))
+    if (!image) throw new Error('Image could not be read')
     const snapshot = { image, fetchedAt: Date.now() }
     snapshots.delete(imageURL)
     snapshots.set(imageURL, snapshot)

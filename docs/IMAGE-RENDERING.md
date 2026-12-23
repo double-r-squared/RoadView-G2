@@ -33,8 +33,8 @@ black background, converts it to the display's 16 grey levels, masks 8 px
 rounded corners, then cuts the grid row by row into separate PNG tiles. See
 `EVEN-HUB.md` for the SDK image payload details.
 
-- **Placement (4:3)**: all display grids are 4:3. If the source aspect ratio is
-  within the 0.85-1.18 mismatch band (`(sw/sh)/(dw/dh)`), the image is scaled to
+- **Placement**: the preview is 4:3 and the expanded grid is 1.52:1. If the source
+  aspect ratio is within the 0.96-1.04 mismatch band (`(sw/sh)/(dw/dh)`), the image is scaled to
   cover and cropped slightly; otherwise it is scaled to fit and letterboxed on
   black. It is never stretched.
 - **Grey conversion**: `grey = round(0.4 R + 0.5 G + 0.1 B)`.
@@ -50,7 +50,7 @@ rounded corners, then cuts the grid row by row into separate PNG tiles. See
 | Screen | Grid | Tile size | Total size |
 | --- | --- | --- | --- |
 | Cameras preview | 1 col x 2 rows | 288x108 | 288x216 |
-| Cameras expanded | 2x2 | 192x144 | 384x288 |
+| Cameras expanded | 2x2 | 192x126 | 384x252 |
 
 ## Refresh and clear behavior
 
@@ -60,7 +60,7 @@ rounded corners, then cuts the grid row by row into separate PNG tiles. See
 - Menu Refresh calls `fetchSnapshot(url, true)` and updates the shown snapshot
   time; the fresh snapshot replaces the cached entry.
 - Errors clear the tiles, log `[hud] <title>: <message>`, and show the error in
-  the `note` (Cameras list) or `side` text (expanded view).
+  the `note` text.
 - The list loading/error text sits over the picture area only while needed; the
-  expanded view shows loading, refreshing, snapshot time, and errors in its text
+  expanded view shows loading, refreshing, and errors in its text
   column.

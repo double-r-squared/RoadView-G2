@@ -53,8 +53,8 @@ Holding from any other screen starts voice search; releasing finishes it.
 | Screen | Shows | Controls |
 | --- | --- | --- |
 | Folders | Left list: Favorites, then every road. Right preview of the selected folder and a clock. | Scroll selects a folder (wraps). Click opens Cameras for that folder; an empty Favorites folder does not open. Double-click exits with host confirmation. Refresh reloads the road list. |
-| Cameras | Left camera list; right pinned header with title, road, index/count, favorite mark, and a 288x216 live preview in two 288x108 tiles. | Scroll changes camera (wraps; 400 ms settle before loading). Click expands the selected camera. Double-click returns to Folders. Refresh refetches the image. |
-| Cameras (expanded) | The same camera at 384x288 in four 192x144 tiles on the left; text column on the right with road, counter, title, state, and favorite mark. | Scroll changes camera (wraps; 400 ms settle). Click or double-click collapses back to the camera list. Refresh refetches the image. |
+| Cameras | Left camera list under its folder name; right a 288x216 live preview in two 288x108 tiles. | Scroll changes camera (wraps; 400 ms settle before loading). Click enters the preview (the border moves to it) and a second click expands the camera. Double-click goes back one step. Refresh refetches the image. |
+| Cameras (expanded) | The same camera at 384x252 in four 192x126 tiles, under a `name · road` header; loading or error text on the right. | Scroll changes camera (wraps; 400 ms settle). Click or double-click collapses back to the camera list. Refresh refetches the image. |
 | Search | Centered hint ("Say a road or a place, like \"I-90\" or \"Snoqualmie\""), bordered panel with state text, and footer with an animated rule. | Started from menu Search (tap to finish) or hold from any screen (release to finish). 6 s limit finishes automatically. Double-click cancels to Folders. Failed allows click or hold to try again. |
 
 Favorites is a folder like any other at the top of Folders. Double-click/back comes only from the host `DOUBLE_CLICK_EVENT`.

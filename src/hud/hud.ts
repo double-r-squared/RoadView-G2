@@ -10,18 +10,21 @@ import type { HudInput } from './input'
 import { clock, fit, listeningRule, navText, plural, RULE, shortTitle, workingRule } from './text'
 
 // Folders (Favorites, then every road) -> Cameras (list with a live preview)
-// -> the same camera expanded to the full height of the display.
+// -> the preview, entered: the border moves to it, as in Autumn G2
+// -> the same camera expanded under a one-line header.
 // Search (from the menu, or by holding) listens, then opens the results as a
 // camera list. Its panel and animated line follow Autumn G2.
-type CameraScreen = { name: 'cameras'; folder: string; index: number; expanded: boolean }
+type CameraView = 'list' | 'preview' | 'expanded'
+type CameraScreen = { name: 'cameras'; folder: string; index: number; view: CameraView }
 type SearchScreen = { name: 'search'; phase: 'listening' | 'working' | 'failed'; held: boolean; content: string }
 type Screen = { name: 'folders' } | SearchScreen | CameraScreen
 
 const W = 576
 const H = 288
 const PAD = 6
-const HEADER_H = 68
-const BODY_Y = 72
+const PREVIEW_Y = 36 // centers the picture beside the list
+const HEADING_H = 31 // one line of text above a list or picture
+const MENU_COLOR = 2 // dimmer than the heading
 const FOLDERS_NAV_W = 160
 const CAMERAS_NAV_W = 200
 const PANEL_W = 560
@@ -31,7 +34,8 @@ const ANIMATION_MS = 100
 const SETTLE_MS = 400 // wait for scrolling to stop before loading an image
 
 const PREVIEW: TileGrid = { cols: 1, rows: 2, width: 288, height: 108 }
-const EXPANDED: TileGrid = { cols: 2, rows: 2, width: 192, height: 144 }
+const EXPANDED: TileGrid = { cols: 2, rows: 2, width: 192, height: 126 }
+const EXPANDED_Y = H - EXPANDED.rows * EXPANDED.height
 const SIDE_X = EXPANDED.cols * EXPANDED.width + 4
 
 const FAVORITES = 'Favorites'
@@ -91,7 +95,7 @@ export class Hud {
   openCamera(camera: CameraEntry): void {
     const index = this.cameras(camera.road).findIndex((c) => c.cameraID === camera.cameraID)
     if (index < 0) return
-    this.showCameras(camera.road, index, true)
+    this.showCameras(camera.road, index, 'expanded')
   }
 
   input(input: HudInput): void {
@@ -136,15 +140,17 @@ export class Hud {
   }
 
   private onCameras(screen: CameraScreen, type: string): void {
-    if (type === 'click') return this.showCameras(screen.folder, screen.index, !screen.expanded)
-    if (type === 'back') {
-      return screen.expanded ? this.showCameras(screen.folder, screen.index) : this.showFolders()
+    const { folder, index, view } = screen
+    if (type === 'click') {
+      return this.showCameras(folder, index, view === 'list' ? 'preview' : view === 'preview' ? 'expanded' : 'list')
     }
+    if (type === 'back') return view === 'list' ? this.showFolders() : this.showCameras(folder, index)
     const cameras = this.cameras(screen.folder)
     if (cameras.length < 2) return
     screen.index = wrap(screen.index + (type === 'down' ? 1 : -1), cameras.length)
     this.openID = cameras[screen.index].cameraID
-    if (!screen.expanded) this.updateNav(this.cameraLabels(screen.folder), screen.index, CAMERAS_NAV_W)
+    if (view === 'expanded') this.display.text('header', this.cameraHeader())
+    else this.updateNav(this.cameraLabels(folder), screen.index, CAMERAS_NAV_W)
     this.changeImage()
   }
 
@@ -285,26 +291,30 @@ export class Hud {
 
   // ─── Cameras ───────────────────────────────────────────────────────────────
 
-  private showCameras(folder: string, index: number, expanded = false): void {
+  private showCameras(folder: string, index: number, view: CameraView = 'list'): void {
     const row = this.folders().findIndex((f) => f.name === folder)
     if (row >= 0) this.folderIndex = row
     this.openID = this.cameras(folder)[index].cameraID
-    this.enter({ name: 'cameras', folder, index, expanded }, expanded ? EXPANDED : PREVIEW)
-    if (expanded) {
-      this.show({
-        text: [this.box('side', SIDE_X, 0, W - SIDE_X, H, this.cameraText('Loading...'))],
-        images: tileBoxes(EXPANDED, 0, 0),
-      })
-    } else {
-      const labels = this.cameraLabels(folder)
-      const x = CAMERAS_NAV_W + 4
+    this.enter({ name: 'cameras', folder, index, view }, view === 'expanded' ? EXPANDED : PREVIEW)
+    if (view === 'expanded') {
       this.show({
         text: [
-          this.navBox(labels, index, CAMERAS_NAV_W),
-          this.box('header', x, 0, W - x, HEADER_H, this.cameraText()),
-          this.box('note', x, BODY_Y, W - x, 60, 'Loading...'),
+          this.headingBox(this.cameraHeader(), W),
+          this.box('note', SIDE_X, EXPANDED_Y, W - SIDE_X, H - EXPANDED_Y, 'Loading...'),
         ],
-        images: tileBoxes(PREVIEW, x + PAD, BODY_Y),
+        images: tileBoxes(EXPANDED, 0, EXPANDED_Y),
+      })
+    } else {
+      const x = CAMERAS_NAV_W + 4
+      const list = this.navBox(this.cameraLabels(folder), index, CAMERAS_NAV_W)
+      this.show({
+        text: [
+          this.headingBox(fit(folder, CAMERAS_NAV_W - PAD * 2), CAMERAS_NAV_W),
+          { ...list, y: HEADING_H, h: H - HEADING_H, padding: 5, color: MENU_COLOR, border: view === 'list' },
+          this.box('note', x, PREVIEW_Y, W - x, 60, 'Loading...'),
+          ...(view === 'preview' ? [{ ...this.box('focus', x, 0, W - x, H, ''), border: true }] : []),
+        ],
+        images: tileBoxes(PREVIEW, x + PAD, PREVIEW_Y),
       })
     }
     this.loadImage()
@@ -314,31 +324,17 @@ export class Hud {
     return this.cameras(folder).map((c) => shortTitle(c.title))
   }
 
-  // Header above the preview, or the column beside the expanded picture.
-  private cameraText(state = ''): string {
+  private cameraHeader(): string {
     if (this.screen.name !== 'cameras') return ''
-    const { folder, index, expanded } = this.screen
-    const cameras = this.cameras(folder)
-    const camera = cameras[index]
-    const title = shortTitle(camera.title)
-    const counter = `${index + 1}/${cameras.length}`
-    const favorite = this.store.isFavorite(camera.cameraID)
-    if (expanded) {
-      return [camera.road, counter, '', title, '', state, ...(favorite ? ['Favorite'] : [])].join('\n')
-    }
-    const px = W - CAMERAS_NAV_W - 4 - PAD * 2
-    return `${fit(title, px)}\n${fit(`${camera.road} · ${counter}${favorite ? ' · Favorite' : ''}`, px)}`
+    const { title, road } = this.cameras(this.screen.folder)[this.screen.index]
+    return fit(`${shortTitle(title)} · ${road}`, W - PAD * 2)
   }
 
-  // Loading, time or error. The list view shows it where the picture goes.
-  private updateCamera(state: string, loaded = false): void {
-    this.state = state
-    if (this.grid === EXPANDED) return this.display.text('side', this.cameraText(state))
-    this.display.text('header', this.cameraText())
-    this.display.text('note', loaded ? '' : state)
+  // Loading or error, and empty once the picture is there. The list view shows
+  // it where the picture goes.
+  private updateCamera(state: string): void {
+    this.display.text('note', state)
   }
-
-  private state = ''
 
   // ─── Images ────────────────────────────────────────────────────────────────
 
@@ -370,14 +366,13 @@ export class Hud {
 
   private async loadCamera(id: number, camera: CameraEntry, fresh: boolean): Promise<void> {
     const grid = this.grid!
-    this.state = 'Loading...'
     // Text sits on top of the picture, so only the expanded view can say this.
     if (fresh && grid === EXPANDED) this.updateCamera('Refreshing...')
     try {
       const snapshot = await this.snapshot(camera, fresh)
       const tiles = await renderTiles(snapshot.image, grid)
       if (id !== this.loadID) return
-      this.updateCamera(clock(snapshot.fetchedAt), true)
+      this.updateCamera('')
       tiles.forEach((png, i) => this.display.image(`tile-${i}`, png))
     } catch (err) {
       if (id !== this.loadID) return
@@ -409,6 +404,11 @@ export class Hud {
     return { name, x, y, w, h, content }
   }
 
+  // Its own box, so it can be brighter than the list or text below it.
+  private headingBox(content: string, width: number): TextBox {
+    return { ...this.box('header', 4, 0, width - 4, HEADING_H, content), padding: 2 }
+  }
+
   private navBox(labels: string[], index: number, width: number): TextBox {
     return { ...this.box('nav', 0, 0, width, H, navText(labels, index, width - PAD * 2 - 2)), border: true }
   }
@@ -434,7 +434,7 @@ export class Hud {
     const { screen } = this
     if (screen.name === 'folders') this.showFolders()
     else if (screen.name === 'search') this.showSearch(screen)
-    else this.showCameras(screen.folder, screen.index, screen.expanded)
+    else this.showCameras(screen.folder, screen.index, screen.view)
   }
 
   private onStoreChange(): void {
@@ -461,10 +461,7 @@ export class Hud {
       }
       const found = cameras.findIndex((c) => c.cameraID === this.openID)
       const index = found >= 0 ? found : screen.folder === SEARCH ? 0 : Math.min(screen.index, cameras.length - 1)
-      return this.showCameras(screen.folder, index, screen.expanded)
-    }
-    if (favoritesChanged) {
-      this.display.text(screen.expanded ? 'side' : 'header', this.cameraText(this.state))
+      this.showCameras(screen.folder, index, screen.view)
     }
   }
 }

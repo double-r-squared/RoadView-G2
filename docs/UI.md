@@ -29,7 +29,7 @@ one yellow action color, and pixel icons from even-toolkit under MIT.
   field re-renders so the keyboard stays open.
 - Glasses layout: 576x288 canvas. Folders and the camera list split into a
   menu/nav column on the left and preview/content on the right; the camera list
-  pins a header at the top of the right side. The expanded camera puts the
+  shows its folder name above the rows and only the picture on the right. The expanded camera puts the
   image on the left and a text column on the right. Search is a centered panel
   with a footer. Images sit below text.
 
@@ -56,12 +56,14 @@ one yellow action color, and pixel icons from even-toolkit under MIT.
 ## Glasses HUD layout
 
 Navigation is **Folders** (Favorites first, then every road) -> **Cameras**
-(list with a live preview) -> the same camera **expanded** (384x288 image with
+(list with a live preview) -> the preview, **entered** (the border moves from
+the list to the preview, as in Autumn G2) -> the same camera **expanded** (384x252 image with
 a text column on the right). Favorites is a folder like any other; an empty
 Favorites folder does not open. **Search** opens from the menu or by holding;
 its results open as a Cameras list in the `Search` folder.
 
 - Canvas is `576 x 288`, origin top-left.
+- Borders use `borderColor` 4 (scale 0-15), dimmer than headings.
 - Menu/nav columns are text boxes filled by `navText()` in `src/hud/text.ts`:
   `> ` marks the selected row, up/down arrows show when the list exceeds 7
   rows, and labels are truncated by pixel width using `@evenrealities/pretext`.
@@ -88,21 +90,23 @@ Favorites, every road folder, and Search results use this same camera list.
 
 | Name | Type | x,y,w,h | Purpose |
 | --- | --- | --- | --- |
-| `nav` | text (border) | 0,0,200,288 | Camera list, `>` selection, scrolling arrows. |
-| `header` | text | 204,0,372,68 | Pinned title, road, index/count, favorite mark. |
-| `note` | text | 204,72,372,60 | Loading, error, or empty status. |
-| `tile-0` | image | 210,72,288,108 | Top tile of the 288x216 live preview. |
-| `tile-1` | image | 210,180,288,108 | Bottom tile of the 288x216 live preview. |
+| `header` | text | 4,0,196,31 | Folder name, brightness 4. |
+| `nav` | text | 0,31,200,257 | Camera list, `>` selection, scrolling arrows. Brightness 2; has the border until the preview is entered. |
+| `note` | text | 204,36,372,60 | Loading or error text; empty once the picture is shown. |
+| `focus` | text (border) | 204,0,372,288 | Empty box that outlines the preview. Only while the preview is entered. |
+| `tile-0` | image | 210,36,288,108 | Top tile of the 288x216 live preview. |
+| `tile-1` | image | 210,144,288,108 | Bottom tile of the 288x216 live preview. |
 
 ### Cameras (expanded)
 
 | Name | Type | x,y,w,h | Purpose |
 | --- | --- | --- | --- |
-| `tile-0` | image | 0,0,192,144 | Top-left tile of the 384x288 image. |
-| `tile-1` | image | 192,0,192,144 | Top-right tile. |
-| `tile-2` | image | 0,144,192,144 | Bottom-left tile. |
-| `tile-3` | image | 192,144,192,144 | Bottom-right tile. |
-| `side` | text | 388,0,188,288 | Road, counter, title, state, favorite mark. |
+| `header` | text | 4,0,572,31 | `<camera name> · <road>`, above the picture. |
+| `tile-0` | image | 0,36,192,126 | Top-left tile of the 384x252 image. |
+| `tile-1` | image | 192,36,192,126 | Top-right tile. |
+| `tile-2` | image | 0,162,192,126 | Bottom-left tile. |
+| `tile-3` | image | 192,162,192,126 | Bottom-right tile. |
+| `note` | text | 388,36,188,252 | Loading, refreshing, or error text; empty once the picture is shown. No time: WSDOT prints it on the picture. |
 
 ### Search
 
@@ -127,7 +131,7 @@ the current screen. Other events (for example IMU reports) are ignored.
 | Screen | Scroll up/down | Click | Double-click | Menu |
 | --- | --- | --- | --- | --- |
 | Folders | Select a folder, wrapping; ignored when no folders are loaded. | Open Cameras for the selected folder if it has cameras (empty Favorites does not open); when the road list is empty, click loads cameras. | Exit with `shutDownPageContainer(1)`. | Refresh reloads roads; Roads returns to Folders; Favorites opens the Favorites folder when non-empty; Search starts listening. |
-| Cameras | Change camera, wrapping (needs 2+ cameras); old tiles clear, then the preview loads after 400 ms settle. | Expand the selected camera. | Back to Folders. | Refresh refetches the image fresh; Roads returns to Folders; Favorites opens the Favorites folder when non-empty; Search starts listening. |
+| Cameras | Change camera, wrapping (needs 2+ cameras); old tiles clear, then the preview loads after 400 ms settle. | Enter the preview; again: expand the camera. | List: back to Folders. Entered preview: back to the list. | Refresh refetches the image fresh; Roads returns to Folders; Favorites opens the Favorites folder when non-empty; Search starts listening. |
 | Cameras (expanded) | Change camera, wrapping (needs 2+ cameras); old tiles clear, then the image loads after 400 ms settle. | Collapse back to the camera list. | Collapse back to the camera list. | Refresh refetches the image fresh; Roads returns to Folders; Favorites opens the Favorites folder when non-empty; Search starts listening. |
 | Search | Ignored. | Listening (menu-started): finish. Failed: try again. | Cancel to Folders from any search phase. | Search restarts listening; Roads/Favorites switch screens; Refresh reloads roads. |
 

@@ -102,7 +102,7 @@ export class Display {
           ...place(box),
           content: box.content || ' ',
           borderWidth: box.border ? 1 : 0,
-          borderColor: 8,
+          borderColor: 4, // 0-15; below the headings, which use full brightness
           borderRadius: box.border ? box.radius ?? 4 : 0,
           paddingLength: box.padding ?? 6,
           textColor: box.color ?? 4,
