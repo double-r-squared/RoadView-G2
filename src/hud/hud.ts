@@ -100,7 +100,7 @@ export class Hud {
   constructor(
     private readonly display: Display,
     private readonly store: Store,
-    private readonly voice: Voice,
+    private readonly voice: Voice | null, // null: no voice search
     private readonly exit: () => void,
   ) {}
 
@@ -245,11 +245,13 @@ export class Hud {
 
   // Opened from the menu (tap to finish) or by holding (release to finish).
   private startSearch(held: boolean): void {
+    const { voice } = this
+    if (!voice) return
     if (!this.store.roads.length) return this.showFolders()
     const screen: SearchScreen = { name: 'search', phase: 'listening', held, content: 'Listening...' }
     this.enter(screen, null)
     this.showSearch(screen)
-    this.voice.start().catch((err) => this.failSearch(screen, errorText(err)))
+    voice.start().catch((err) => this.failSearch(screen, errorText(err)))
     this.listenTimer = setTimeout(() => this.finishSearch(screen), MAX_LISTEN_MS)
     this.animation = setInterval(() => {
       this.step++
@@ -267,7 +269,7 @@ export class Hud {
   }
 
   private finishSearch(screen: SearchScreen): void {
-    if (this.screen !== screen || screen.phase !== 'listening') return
+    if (!this.voice || this.screen !== screen || screen.phase !== 'listening') return
     clearTimeout(this.listenTimer)
     screen.phase = 'working'
     screen.content = 'Searching...'
@@ -315,7 +317,7 @@ export class Hud {
     clearTimeout(this.listenTimer)
     clearInterval(this.animation)
     this.step = 0
-    this.voice.cancel()
+    this.voice?.cancel()
   }
 
   // ─── Cameras ───────────────────────────────────────────────────────────────
@@ -524,7 +526,7 @@ export class Hud {
   }
 
   private show(page: Page): void {
-    this.display.show({ ...page, menu: MENU_ITEMS })
+    this.display.show({ ...page, menu: this.voice ? MENU_ITEMS : MENU_ITEMS.filter((item) => item.id !== MENU.search) })
   }
 
   private box(name: string, x: number, y: number, w: number, h: number, content: string): TextBox {

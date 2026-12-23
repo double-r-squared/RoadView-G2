@@ -37,3 +37,14 @@ Current behavior: a failed image fetch shows an error in Cameras list or the
 expanded view and leaves the user on that camera. Change Cameras list and
 expanded scrolling/entry to advance to the next camera that returns an image,
 and show an error only when none of the cameras in the folder has an image.
+
+## Turning on voice search in released builds
+
+Voice search is off in released builds since 1.8.0: no Search item in the glasses menu, no
+hold gesture, and no microphone permission. To turn it on:
+
+1. Deploy `worker/voice`.
+2. In `src/main.ts`, create `GlassesVoice` in release builds too.
+3. In `app.json`, whitelist `https://roadview-voice.roadview.workers.dev` and
+   `/*`, and add the `g2-microphone` permission ("Listens only while you search
+   by voice on the glasses.").

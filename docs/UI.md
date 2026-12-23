@@ -245,9 +245,9 @@ Every frame has the same 27 cells and stays within the 540 px footer width.
   SR 520, Snoqualmie Pass, and Stevens Pass.
 - **Release**: `src/speech.ts` points at the separate `worker/voice` Worker
   (Workers AI `@cf/openai/whisper-large-v3-turbo`, rate limit 10 per 60 s per
-  IP, max 10 s WAV). It is **not deployed yet**, so voice search does not work
-  in a release build today. `app.json` declares the `g2-microphone` permission
-  and whitelists both the camera proxy and `roadview-voice` origins.
+  IP, max 10 s WAV). It is **not deployed yet**, so voice search is turned off in
+  release builds: `Hud` gets no `Voice`, which removes the Search menu item and
+  the hold gesture. `ROADMAP.md` lists what to change to turn it on.
 - **Dev canned speech**: in dev with a bridge (simulator or Even app),
   `?say=<text>` (for example `?say=I-90`) replaces the microphone with
   `cannedVoice(text)`, which resolves that text after 2.5 s without recording

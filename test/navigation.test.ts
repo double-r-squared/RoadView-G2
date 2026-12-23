@@ -221,6 +221,16 @@ describe('glasses navigation', () => {
     expect(display.boxes.has('preview')).toBe(true)
   })
 
+  it('has no search without voice', () => {
+    const show = vi.spyOn(display, 'show')
+    const silent = new Hud(display as unknown as Display, store, null, exit)
+    silent.start()
+    silent.input({ type: 'hold' })
+    silent.input({ type: 'menu', id: 4 })
+    expect(display.selected).toBe('Favorites')
+    expect(show.mock.lastCall![0].menu?.map((item) => item.name)).toEqual(['Refresh', 'Roads', 'Favorites'])
+  })
+
   it('searches by voice from the menu and opens the results', async () => {
     hud.input({ type: 'menu', id: 4 })
     expect(voice.start).toHaveBeenCalledOnce()

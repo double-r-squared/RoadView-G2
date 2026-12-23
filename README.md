@@ -45,7 +45,7 @@ IP) and scan the code in the Even app.
 
 ## Glasses screens and controls
 
-The host menu has four items: **Search** (id 4), **Refresh** (id 1), **Roads**
+The host menu has four items: **Search** (id 4, development only for now), **Refresh** (id 1), **Roads**
 (id 2), and **Favorites** (id 3). Refresh is the only refresh control. Scroll
 changes selection or camera; click opens or expands; double-click goes back.
 Holding from any other screen starts voice search; releasing finishes it.
@@ -80,8 +80,7 @@ Development runs `tools/transcribe.py` locally through Vite `/transcribe`
 (`python3` with `faster-whisper`, `base.en`, CPU); `?say=I-90` in dev returns
 canned speech after 2.5 s without a microphone or network. Release builds post
 to the separate `worker/voice` Worker, which is not deployed yet, so voice
-search does not work in a release build today. `app.json` declares the
-`g2-microphone` permission.
+search is turned off in release builds. See `docs/ROADMAP.md`.
 
 ## npm scripts
 
@@ -104,7 +103,7 @@ Bump `version` in `app.json`, then from the repo root:
 ```bash
 npx evenhub login
 npm run package
-npm run upload
+npm run upload -- -m "What changed"
 npx evenhub promote <version> --to beta
 ```
 
