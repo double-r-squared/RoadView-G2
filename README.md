@@ -30,12 +30,16 @@ It runs inside the Even Realities app: the phone manages your cameras, and the
   scrolling doesn't wait for a download.
 - **Expanded view.** A bigger picture with the road report and up to three
   nearby alerts written out.
+- **Road maps.** Open a road on the phone to see its cameras where they really
+  are. Tap one to see its picture, save it, or put it on the glasses. Your own
+  location is optional and stays on the phone.
 - **Favorites.** Tap the heart on the phone; they become the first folder on the
   glasses.
 - **Search.** Find a road or a place from the phone. Voice search on the glasses
   works in development and is off in released builds for now.
-- **Your look.** Light, dark or system theme on the phone, and switches for the
-  carousel, its faded edges and group icons on the glasses.
+- **Your look.** Light, dark or system theme on the phone. For the glasses:
+  switches for the carousel, its faded edges and group icons, and contrast,
+  brightness and sharpness with a live preview.
 
 ## Screenshots
 
@@ -70,11 +74,13 @@ first and then on to the next camera. The menu has **Refresh**, **Roads** and
 
 ## On the phone
 
-- **Roads:** search, favorites, and every road with its cameras.
-- **Camera:** the live picture and its conditions, a heart to save it, and
-  **Show on glasses** to open it there.
-- **Settings:** your WSDOT access code (with a copy button), the glasses connection and battery, the
-  three glasses switches, and a debug log.
+- **Roads:** search, favorites, and every road.
+- **Road map:** the road's cameras on a map without names. Tap near a dot or use
+  the arrows; long roads can be dragged. The glasses icon opens the camera there,
+  and is yellow while the glasses show it.
+- **Favorites and search:** the live picture with traffic, weather and alerts.
+- **Settings:** your WSDOT access code (with a copy button), the glasses connection and battery, how
+  things look on the glasses, your location on the map, and a debug log.
 
 Your access code, favorites and settings are saved on your phone.
 
@@ -123,4 +129,4 @@ Public release happens in the [Even Hub portal](https://hub.evenrealities.com).
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — open work
 
 Camera images and road data come from the Washington State Department of
-Transportation. Road View is not affiliated with WSDOT.
+Transportation, and the coastline and lakes from the US Census Bureau. Road View is not affiliated with WSDOT.

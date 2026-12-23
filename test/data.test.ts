@@ -46,6 +46,9 @@ describe('store', () => {
     const next = new Store()
     await next.restore({ get: async (key) => saved[key] ?? '', set: async () => {} })
     expect(next.options.carousel).toBe(false)
+    next.setLook({ ...next.look, contrast: 70 })
+    expect(next.look).toEqual({ contrast: 70, brightness: 50, sharpness: 0, smooth: true })
+    expect(next.showLocation).toBe(false)
   })
 
   it('keeps the loaded list when a refresh fails', async () => {

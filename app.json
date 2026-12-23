@@ -2,7 +2,7 @@
   "package_id": "com.natealmanza.roadview",
   "edition": "202601",
   "name": "Road View",
-  "version": "1.13.0",
+  "version": "1.15.0",
   "min_app_version": "2.2.10",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
@@ -14,6 +14,10 @@
         "https://roadview-proxy.roadview.workers.dev",
         "https://roadview-proxy.roadview.workers.dev/*"
       ]
+    },
+    {
+      "name": "location",
+      "desc": "Shows where you are on the road map, only if you turn it on in Settings. Your location stays on your phone."
     }
   ],
   "supported_languages": [

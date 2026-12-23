@@ -2,7 +2,7 @@ import { AccessCodeError, fetchRoads } from './api'
 import { conditionsFor, fetchConditions, type ConditionData, type Conditions } from './conditions'
 import { log } from './debug'
 import { searchCameras } from './search'
-import { errorText, type CameraEntry, type GlassesOptions, type LoadStatus, type Road, type Theme } from './types'
+import { DEFAULT_LOOK, errorText, type CameraEntry, type GlassesOptions, type LoadStatus, type PictureLook, type Road, type Theme } from './types'
 
 export interface KeyValueStorage {
   get(key: string): Promise<string>
@@ -20,18 +20,19 @@ function parseIDs(raw: string): number[] {
 
 const DEFAULT_OPTIONS: GlassesOptions = { carousel: true, fade: true, icons: false }
 
-function parseOptions(raw: string): GlassesOptions {
-  const options = { ...DEFAULT_OPTIONS }
+// Saved settings over the defaults, leaving out anything of the wrong type.
+function parseSettings<T extends object>(raw: string, defaults: T): T {
+  const settings = { ...defaults }
   try {
-    const saved = JSON.parse(raw) as Partial<Record<string, unknown>> | null
-    for (const key of Object.keys(options) as (keyof GlassesOptions)[]) {
+    const saved = JSON.parse(raw) as Partial<Record<keyof T, unknown>> | null
+    for (const key of Object.keys(defaults) as (keyof T)[]) {
       const value = saved?.[key]
-      if (typeof value === 'boolean') options[key] = value
+      if (typeof value === typeof defaults[key]) settings[key] = value as T[keyof T]
     }
   } catch {
     // nothing saved yet
   }
-  return options
+  return settings
 }
 
 const CONDITIONS_TTL_MS = 2 * 60_000
@@ -43,6 +44,8 @@ export class Store {
   accessCode = ''
   theme: Theme = 'dark'
   options: GlassesOptions = DEFAULT_OPTIONS // replaced, never changed in place
+  look: PictureLook = DEFAULT_LOOK // replaced, never changed in place
+  showLocation = false // on the phone's road map
   query = '' // search text, shared by the phone and the glasses
   results: CameraEntry[] = []
   status: LoadStatus = { kind: 'idle' }
@@ -68,13 +71,15 @@ export class Store {
 
   async restore(storage: KeyValueStorage): Promise<void> {
     const read = (key: string) => storage.get(key).then((v) => v ?? '', () => '')
-    const [code, favorites, theme, options] = await Promise.all(
-      ['accessCode', 'favorites', 'theme', 'glassesOptions'].map(read),
+    const [code, favorites, theme, options, showLocation, look] = await Promise.all(
+      ['accessCode', 'favorites', 'theme', 'glassesOptions', 'showLocation', 'pictureLook'].map(read),
     )
     this.storage = storage
     this.accessCode = code
     this.favoriteIDs = parseIDs(favorites)
-    this.options = parseOptions(options)
+    this.options = parseSettings(options, DEFAULT_OPTIONS)
+    this.look = parseSettings(look, DEFAULT_LOOK)
+    this.showLocation = showLocation === 'on'
     if (theme === 'light' || theme === 'dark' || theme === 'system') this.theme = theme
     this.changed()
   }
@@ -173,6 +178,18 @@ export class Store {
   setTheme(theme: Theme): void {
     this.theme = theme
     this.save('theme', theme)
+    this.changed()
+  }
+
+  setLook(look: PictureLook): void {
+    this.look = look
+    this.save('pictureLook', JSON.stringify(look))
+    this.changed()
+  }
+
+  setShowLocation(on: boolean): void {
+    this.showLocation = on
+    this.save('showLocation', on ? 'on' : 'off')
     this.changed()
   }
 

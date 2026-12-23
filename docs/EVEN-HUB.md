@@ -303,8 +303,8 @@ Attach `menuObject: MenuContainerProperty` to `createStartUpPageContainer` or
 - Road View's `app.json` declares `package_id: "com.natealmanza.roadview"`,
   `edition: "202601"`, `name: "Road View"`, `version: "1.7.0"`,
   `min_app_version: "2.2.10"`, `min_sdk_version: "0.0.16"`,
-  `entrypoint: "index.html"`, `supported_languages: ["en"]`, and one
-  permission: `network`, with whitelist entries for the camera proxy
+  `entrypoint: "index.html"`, `supported_languages: ["en"]`, and two
+  permissions: `location`, used only when the user turns it on, and `network`, with whitelist entries for the camera proxy
   (`https://roadview-proxy.roadview.workers.dev` and `/*`). Voice search will add
   its Worker and `g2-microphone`; see `ROADMAP.md`.
 - All external camera and API requests go through the proxy. Allowed upstream

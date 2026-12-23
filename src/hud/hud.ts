@@ -3,7 +3,7 @@ import { log } from '../debug'
 import { spokenQuery } from '../search'
 import type { Voice } from '../speech'
 import type { Store } from '../store'
-import { errorText, type CameraEntry, type GlassesOptions, type Road } from '../types'
+import { errorText, type CameraEntry, type GlassesOptions, type PictureLook, type Road } from '../types'
 import type { Display, ImageBox, Page, TextBox } from './display'
 import { groupIcon, iconSVG, type GroupIcon } from './group-icon'
 import { blankTile, renderIcon, renderTiles, renderWheel, type TileGrid } from './images'
@@ -49,7 +49,7 @@ const BUFFER = [1, -1, 2] // neighbors whose pictures are made ready in advance
 // above and the next one below, dimmed and cut off by the edge of the display.
 // Each is a single image, so it changes in one go while scrolling. The open one
 // has the largest size allowed. The expanded picture is bigger and needs four.
-const PREVIEW: TileGrid = { cols: 1, rows: 1, width: 288, height: 144 }
+export const PREVIEW: TileGrid = { cols: 1, rows: 1, width: 288, height: 144 }
 const EXPANDED: TileGrid = { cols: 2, rows: 2, width: 192, height: 120 }
 const WHEEL_X = PANE_X + 3
 const WHEEL_Y = (H - PREVIEW.height) / 2
@@ -93,10 +93,12 @@ export class Hud {
   private lastRoads: unknown = null
   private lastFavorites: unknown = null
   private lastResults: unknown = null
+  onShow: (cameraID: number | null) => void = () => {} // told what the glasses show
   private openID = 0 // camera on screen, to find it again when the list changes
   private grid: TileGrid | null = null
   private info: CameraInfo = NO_INFO // shown for the open camera
   private lastOptions!: GlassesOptions // set by start()
+  private lastLook!: PictureLook
   private lastConditions: unknown = null
   private note = '' // text over the picture
   // Pictures ready to send, kept as long as their snapshot is.
@@ -120,6 +122,7 @@ export class Hud {
     this.lastFavorites = this.store.favoriteIDs
     this.lastResults = this.store.results
     this.lastOptions = this.store.options
+    this.lastLook = this.store.look
     this.store.subscribe(() => this.onStoreChange())
     setInterval(() => this.tick(), 5_000)
     this.showFolders()
@@ -183,6 +186,7 @@ export class Hud {
     if (cameras.length < 2) return
     screen.index = wrap(screen.index + (type === 'down' ? 1 : -1), cameras.length)
     this.openID = cameras[screen.index].cameraID
+    this.onShow(this.openID)
     // The glasses keep the scroll position of a box, so that needs a new page.
     const info = this.cameraInfo()
     if (view === 'expanded' && (info.text || this.info.text)) {
@@ -522,11 +526,11 @@ export class Hud {
   }
 
   private async prepare(camera: CameraEntry, grid: TileGrid, fresh = false): Promise<number[][]> {
-    const { ready } = this // replaced when the look of the pictures changes
+    const { ready, store: { options, look } } = this // replaced when the look of the pictures changes
     const snapshot = await fetchSnapshot(camera.imageURL, fresh)
     const tiles = grid === PREVIEW
-      ? await renderWheel(snapshot.image, grid.width, grid.height, STRIP_H, this.store.options.fade)
-      : await renderTiles(snapshot.image, grid)
+      ? await renderWheel(snapshot.image, grid.width, grid.height, STRIP_H, options.fade, look)
+      : await renderTiles(snapshot.image, grid, look)
     ready.set(snapshot, (ready.get(snapshot) ?? new Map()).set(grid, tiles))
     return tiles
   }
@@ -580,6 +584,7 @@ export class Hud {
     this.loadID++
     this.screen = screen
     this.grid = grid
+    this.onShow(screen.name === 'cameras' ? this.openID : null)
   }
 
   private show(page: Page): void {
@@ -635,8 +640,10 @@ export class Hud {
     this.lastConditions = this.store.conditionData
     const { options } = this.store
     const optionsChanged = options !== this.lastOptions
-    if (options.fade !== this.lastOptions.fade) this.ready = new WeakMap()
+    const lookChanged = this.store.look !== this.lastLook
+    if (lookChanged || options.fade !== this.lastOptions.fade) this.ready = new WeakMap()
     this.lastOptions = options
+    this.lastLook = this.store.look
     const { screen } = this
 
     if (screen.name === 'folders') {
@@ -656,6 +663,7 @@ export class Hud {
       return this.showCameras(screen.folder, index, screen.view)
     }
     if (optionsChanged && screen.view !== 'expanded') return this.showCameras(screen.folder, screen.index, screen.view)
+    if (lookChanged) this.loadImage() // sent over the old one
     if (conditionsChanged) this.updateInfo()
   }
 }

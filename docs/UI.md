@@ -21,6 +21,19 @@ one yellow action color, and pixel icons from even-toolkit under MIT.
   focus outline (text color in light theme). The theme switch cycles
   `light` -> `dark` -> `system`; `system` removes `data-theme` and follows
   `prefers-color-scheme`.
+- Opening a road shows `RoadMap` (`src/map/road-map.ts`): Washington's land, with
+  the sea, large lakes, the Columbia and everything outside the state in the page's
+  background color; state highways, the road itself, and its cameras snapped onto it. A road
+  that fits stays still. One that is too long or crowded (`frame()` in
+  `src/map/geometry.ts`) is shown at 12 px per mile, can be dragged, and gets an
+  overview. A tap picks the nearest camera within 44 px. The data is
+  `src/map/map-data.json`, rebuilt by `tools/map-data.py`.
+- **My location** (off by default) uses `LocationWatcher` (`src/location.ts`) while a
+  road map or Settings is open. It is never saved, logged or sent, and nothing is
+  drawn outside Washington. In development `?at=47.6,-122.3` stands in for it.
+- **Picture on glasses** changes `PictureLook`: contrast, brightness, sharpness and
+  smooth shading. The preview draws what the glasses get; they are updated when a
+  slider is released.
 - The road page is as tall as the screen; only the road list or search results
   scroll (`.scroll`), so search, Refresh and Favorites stay in view.
 - Phone layout: centered column max 560 px, sticky `.page-header` with back

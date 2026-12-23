@@ -1,4 +1,4 @@
-import { proxied } from './api'
+import { fetchSnapshot, proxied } from './api'
 import backIcon from './assets/icons/guide-back.svg?raw'
 import downIcon from './assets/icons/guide-chevron-drill-down.svg?raw'
 import upIcon from './assets/icons/guide-chevron-drill-up.svg?raw'
@@ -15,17 +15,23 @@ import autoIcon from './assets/icons/status-brightness-auto.svg?raw'
 import lightIcon from './assets/icons/status-brightness.svg?raw'
 import darkIcon from './assets/icons/status-undisturb.svg?raw'
 import { copyText } from './clipboard'
-import { clearLog, logEntries, onLogChange } from './debug'
-import { plural } from './hud/text'
+import { clearLog, log, logEntries, onLogChange } from './debug'
+import { PREVIEW } from './hud/hud'
+import { renderTiles } from './hud/images'
+import { plural, shortTitle } from './hud/text'
+import type { LocationWatcher } from './location'
+import { inWashington, project } from './map/geometry'
+import { RoadMap } from './map/road-map'
 import { searchRoads } from './search'
 import type { Store } from './store'
-import type { CameraEntry, GlassesOptions, Road, Theme } from './types'
+import { DEFAULT_LOOK, errorText, type CameraEntry, type GlassesOptions, type PictureLook, type Road, type Theme } from './types'
 
 export interface GlassesLink {
   connected: boolean
   detail: string
   connect(): Promise<void>
   open(camera: CameraEntry): void
+  showing: number | null // camera on the glasses right now
 }
 
 type View = { name: 'roads' } | { name: 'road'; road: string } | { name: 'favorites' } | { name: 'settings' }
@@ -76,6 +82,17 @@ export class PhoneUI {
   private listScroll = 0 // position of the road list or search results
   private listQuery = ''
   private scrollBox: HTMLElement | null = null
+  // The road page keeps its map and picture while the rest is drawn again.
+  private readonly map = new RoadMap((camera) => this.selectCamera(camera))
+  private readonly picture = el('div', 'picture')
+  private pictureKey = ''
+  private selected: number | null = null
+  private ordered: { road: Road; cameras: CameraEntry[] } | null = null
+  private readonly lookPreview = el('div', 'look-preview')
+  private lookShown = ''
+  private lookBusy = false
+  private location: LocationWatcher | null = null
+  private readonly locationText = el('span', 'dim')
   private typing = false
   private readonly searchInput = this.createSearchInput()
   private readonly clearSearch = iconButton(closeIcon, 'Clear search', () => {
@@ -100,6 +117,7 @@ export class PhoneUI {
       if (onlyConditions) this.updateConditions()
       else this.render()
     })
+    document.addEventListener('visibilitychange', () => this.syncLocation())
     this.render()
   }
 
@@ -112,8 +130,10 @@ export class PhoneUI {
     const scroll = window.scrollY
     onLogChange(null)
     this.root.replaceChildren(...this.content())
-    this.root.classList.toggle('fixed', this.view.name === 'roads')
+    this.root.classList.toggle('fixed', this.view.name === 'roads' || this.view.name === 'road')
+    this.syncLocation()
     this.restoreListScroll()
+    this.map.layout()
     if (focused) document.getElementById(focused)?.focus()
     window.scrollTo(0, scroll)
   }
@@ -122,6 +142,7 @@ export class PhoneUI {
     this.view = view
     this.codeState = 'hidden'
     this.openCamera = null
+    this.selected = null
     this.imageVersion = Date.now()
     this.render()
     window.scrollTo(0, 0)
@@ -135,10 +156,10 @@ export class PhoneUI {
   private content(): HTMLElement[] {
     const { view, store } = this
     if (view.name === 'settings') return this.settingsView()
-    if (view.name === 'favorites') return this.cameraView('Favorites', store.favorites, true)
+    if (view.name === 'favorites') return this.favoritesView()
     if (view.name === 'road') {
       const road = store.roads.find((r) => r.name === view.road)
-      if (road) return this.cameraView(road.name, road.cameras, false)
+      if (road) return this.roadView(road)
       this.view = { name: 'roads' }
     }
     return this.rootView()
@@ -230,7 +251,7 @@ export class PhoneUI {
     if (!results.length) return [this.empty('No matches', 'Try a road like I-90 or a place like Snoqualmie.')]
     return [this.scrolling(
       roads.length > 0 && el('section', 'card list', ...roads.map((r) => this.roadRow(r))),
-      el('section', 'card list', ...results.slice(0, MAX_RESULTS).map((c) => this.cameraRow(c, true))),
+      el('section', 'card list', ...results.slice(0, MAX_RESULTS).map((c) => this.cameraRow(c))),
       results.length > MAX_RESULTS && el('p', 'dim more', `${results.length - MAX_RESULTS} more. Keep typing to narrow it down.`),
     )]
   }
@@ -259,31 +280,127 @@ export class PhoneUI {
 
   // ─── Cameras ───────────────────────────────────────────────────────────────
 
-  private cameraView(title: string, cameras: CameraEntry[], showRoad: boolean): HTMLElement[] {
+  private favoritesView(): HTMLElement[] {
+    const cameras = this.store.favorites
     return [
-      this.header(title, cameras.length ? String(cameras.length) : ''),
+      this.header('Favorites', cameras.length ? String(cameras.length) : ''),
       el('main', '', cameras.length
-        ? el('section', 'card list', ...cameras.map((c) => this.cameraRow(c, showRoad)))
+        ? el('section', 'card list', ...cameras.map((c) => this.cameraRow(c)))
         : this.empty('No favorites yet', 'Open a road and tap the heart next to a camera. Favorites is the first folder on the glasses.')),
     ]
   }
 
-  private cameraRow(camera: CameraEntry, showRoad: boolean): HTMLElement {
-    const open = this.openCamera === camera.cameraID
+  private heart(camera: CameraEntry): HTMLButtonElement {
     const favorite = this.store.isFavorite(camera.cameraID)
+    const heart = iconButton(favorite ? favoriteIcon : notFavoriteIcon,
+      favorite ? 'Remove from favorites' : 'Add to favorites',
+      () => this.store.toggleFavorite(camera.cameraID), favorite ? 'on' : '')
+    heart.setAttribute('aria-pressed', String(favorite))
+    return heart
+  }
+
+  private cameraRow(camera: CameraEntry): HTMLElement {
+    const open = this.openCamera === camera.cameraID
     const toggle = button('row', () => {
       this.openCamera = open ? null : camera.cameraID
       if (!open) this.store.refreshConditions()
       this.render()
     }, el('span', 'row-text',
       el('span', 'title', camera.title),
-      showRoad && el('span', 'dim', camera.road)))
+      el('span', 'dim', camera.road)))
     toggle.setAttribute('aria-expanded', String(open))
-    const heart = iconButton(favorite ? favoriteIcon : notFavoriteIcon,
-      favorite ? 'Remove from favorites' : 'Add to favorites',
-      () => this.store.toggleFavorite(camera.cameraID), favorite ? 'on' : '')
-    heart.setAttribute('aria-pressed', String(favorite))
-    return el('div', 'camera', el('div', 'camera-head', toggle, heart), open && this.cameraDetail(camera))
+    return el('div', 'camera', el('div', 'camera-head', toggle, this.heart(camera)), open && this.cameraDetail(camera))
+  }
+
+  // ─── Road map ──────────────────────────────────────────────────────────────
+
+  // Along the road by milepost, so the arrows follow it.
+  private along(road: Road): CameraEntry[] {
+    if (this.ordered?.road !== road) {
+      const cameras = [...road.cameras].sort((a, b) => (a.milepost ?? Infinity) - (b.milepost ?? Infinity) || 0)
+      this.ordered = { road, cameras }
+    }
+    return this.ordered.cameras
+  }
+
+  private roadView(road: Road): HTMLElement[] {
+    const { store, glasses } = this
+    const cameras = this.along(road)
+    const camera = cameras.find((c) => c.cameraID === this.selected)
+      ?? cameras.find((c) => store.isFavorite(c.cameraID)) ?? cameras[0]
+    this.selected = camera.cameraID
+    this.map.show(road.name, cameras, camera.cameraID, store.favoriteIDs)
+    this.showPicture(camera)
+    const step = (by: number) => {
+      const at = cameras.findIndex((c) => c.cameraID === this.selected)
+      this.selectCamera(cameras[(at + by + cameras.length) % cameras.length])
+    }
+    const showing = glasses.connected && glasses.showing === camera.cameraID
+    const show = iconButton(glassesIcon, 'Show on glasses', () => glasses.open(camera), showing ? 'on' : '')
+    show.setAttribute('aria-pressed', String(showing))
+    show.disabled = !glasses.connected
+    const arrow = (label: string, by: number, className: string) => {
+      const node = iconButton(nextIcon, label, () => step(by), `arrow ${className}`)
+      node.id = className
+      node.disabled = cameras.length < 2
+      return node
+    }
+    return [
+      this.header(road.name, String(cameras.length)),
+      el('main', '', this.map.element, el('section', 'card camera road-camera',
+        el('div', 'camera-head', el('p', 'title', shortTitle(camera.title)), show, this.heart(camera)),
+        el('div', 'picture-row',
+          arrow('Previous camera', -1, 'previous'), this.picture, arrow('Next camera', 1, 'next')))),
+    ]
+  }
+
+  private selectCamera(camera: CameraEntry): void {
+    this.selected = camera.cameraID
+    this.imageVersion = Date.now()
+    this.render()
+  }
+
+  private showPicture(camera: CameraEntry): void {
+    const key = `${camera.cameraID} ${this.imageVersion}`
+    if (key === this.pictureKey) return
+    this.pictureKey = key
+    this.picture.replaceChildren('Loading image...')
+    const img = new Image()
+    const done = (content: Node | string) => { if (key === this.pictureKey) this.picture.replaceChildren(content) }
+    img.alt = camera.title
+    img.onload = () => done(img)
+    img.onerror = () => done('Image unavailable')
+    img.src = `${proxied(camera.imageURL)}&v=${this.imageVersion}`
+  }
+
+  // The glasses moved to another camera.
+  updateShowing(): void {
+    if (this.view.name === 'road') this.render()
+  }
+
+  // ─── Location ──────────────────────────────────────────────────────────────
+
+  useLocation(create: (onChange: () => void) => LocationWatcher): void {
+    this.location = create(() => this.updateLocation())
+    this.syncLocation()
+  }
+
+  // Only followed while it can be seen: on a road map, or in Settings to ask
+  // for permission and say whether it works.
+  private syncLocation(): void {
+    const visible = !document.hidden && (this.view.name === 'road' || this.view.name === 'settings')
+    this.location?.setActive(this.store.showLocation && visible)
+    this.updateLocation()
+  }
+
+  private updateLocation(): void {
+    const state = this.location?.state ?? 'off'
+    const point = typeof state === 'object' ? project(state.latitude, state.longitude) : null
+    this.map.setLocation(point)
+    this.locationText.textContent = state === 'waiting' ? 'Finding you...'
+      : state === 'unavailable' ? 'Not available. Allow location for the Even app in your phone settings.'
+      : point && !inWashington(point) ? 'You are outside Washington, so the map leaves you out.'
+      : 'Show where you are on the road map'
   }
 
   // Traffic, weather and alerts for the open camera.
@@ -320,7 +437,7 @@ export class PhoneUI {
 
   private settingsView(): HTMLElement[] {
     return [this.header('Settings'), el('main', '',
-      this.accessCard(), this.glassesCard(), this.optionsCard(), this.logCard())]
+      this.accessCard(), this.glassesCard(), this.optionsCard(), this.lookCard(), this.mapCard(), this.logCard())]
   }
 
   private cardTitle(title: string, dot?: 'good' | 'bad' | 'idle'): HTMLElement {
@@ -412,12 +529,83 @@ export class PhoneUI {
       this.optionRow('icons', 'Group icons', 'Show an icon beside the road or group name'))
   }
 
+  // Sliders for the picture on the glasses. The preview follows the finger; the
+  // glasses get the new look when it lets go.
+  private lookCard(): HTMLElement {
+    const { store } = this
+    const draft: PictureLook = { ...store.look }
+    const slider = (key: 'contrast' | 'brightness' | 'sharpness', label: string) => {
+      const input = el('input', '') as HTMLInputElement
+      input.type = 'range'
+      input.id = `look-${key}`
+      input.min = '0'
+      input.max = '100'
+      input.step = '5'
+      input.value = String(draft[key])
+      const value = el('span', 'dim', input.value)
+      input.addEventListener('input', () => {
+        draft[key] = Number(input.value)
+        value.textContent = input.value
+        void this.previewLook(draft)
+      })
+      input.addEventListener('change', () => store.setLook({ ...draft }))
+      return el('label', 'slider', el('span', '', label), input, value)
+    }
+    const changed = (Object.keys(DEFAULT_LOOK) as (keyof PictureLook)[]).some((key) => store.look[key] !== DEFAULT_LOOK[key])
+    const reset = button('button muted', () => store.setLook(DEFAULT_LOOK), 'Reset')
+    reset.disabled = !changed
+    void this.previewLook(draft)
+    return el('section', 'card look',
+      this.cardTitle('Picture on glasses'), this.lookPreview,
+      slider('contrast', 'Contrast'), slider('brightness', 'Brightness'), slider('sharpness', 'Sharpness'),
+      this.switchRow('look-smooth', 'Smooth shading', el('span', 'dim', 'Blend shades with fine dots'), draft.smooth,
+        () => store.setLook({ ...store.look, smooth: !store.look.smooth })),
+      reset)
+  }
+
+  // Draws exactly what the glasses would get, one at a time.
+  private async previewLook(look: PictureLook): Promise<void> {
+    const cameras = this.store.roads.flatMap((r) => r.cameras)
+    const camera = cameras.find((c) => c.cameraID === this.glasses.showing) ?? this.store.favorites[0] ?? cameras[0]
+    this.lookPreview.hidden = !camera
+    const key = () => `${camera.cameraID} ${JSON.stringify(look)}`
+    if (!camera || this.lookBusy || this.lookShown === key()) return
+    this.lookBusy = true
+    const drawn = key()
+    try {
+      if (!this.lookPreview.childNodes.length) this.lookPreview.textContent = 'Loading image...'
+      const snapshot = await fetchSnapshot(camera.imageURL)
+      const [png] = await renderTiles(snapshot.image, PREVIEW, look)
+      const img = new Image()
+      img.alt = `Preview of ${camera.title} on the glasses`
+      img.src = `data:image/png;base64,${btoa(png.map((byte) => String.fromCharCode(byte)).join(''))}`
+      await img.decode()
+      this.lookPreview.replaceChildren(img)
+    } catch (err) {
+      log(`[look] ${errorText(err)}`)
+      this.lookPreview.textContent = 'Image unavailable'
+    }
+    this.lookShown = drawn
+    this.lookBusy = false
+    if (key() !== drawn) void this.previewLook(look) // moved on meanwhile
+  }
+
+  private mapCard(): HTMLElement {
+    const { store } = this
+    return el('section', 'card list',
+      this.switchRow('show-location', 'My location', this.locationText, store.showLocation, () => store.setShowLocation(!store.showLocation)))
+  }
+
   private optionRow(key: keyof GlassesOptions, title: string, detail: string, disabled = false): HTMLElement {
     const on = this.store.options[key]
-    const row = button('row', () => this.store.setOption(key, !on),
-      el('span', 'row-text', el('span', 'title', title), el('span', 'dim', detail)),
+    return this.switchRow(`option-${key}`, title, el('span', 'dim', detail), on, () => this.store.setOption(key, !on), disabled)
+  }
+
+  private switchRow(id: string, title: string, detail: HTMLElement, on: boolean, toggle: () => void, disabled = false): HTMLElement {
+    const row = button('row', toggle,
+      el('span', 'row-text', el('span', 'title', title), detail),
       el('span', 'switch'))
-    row.id = `option-${key}`
+    row.id = id
     row.disabled = disabled
     row.setAttribute('role', 'switch')
     row.setAttribute('aria-checked', String(on))

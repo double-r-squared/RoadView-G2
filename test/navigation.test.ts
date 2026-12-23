@@ -223,6 +223,21 @@ describe('glasses navigation', () => {
     expect(display.images).toEqual([]) // no icons in the main list
   })
 
+  it('sends the open picture again when its look changes, without a new page', async () => {
+    const shown: (number | null)[] = []
+    hud.onShow = (id) => shown.push(id)
+    send('down', 'click')
+    await vi.advanceTimersByTimeAsync(0)
+    const { pages } = display
+    display.pictures = {}
+    store.setLook({ ...store.look, contrast: 80 })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(display.pages).toBe(pages)
+    expect(display.pictures).toMatchObject({ 'tile-0': [1, 1], above: [2, 2], below: [3, 2] })
+    send('down', 'back')
+    expect(shown).toEqual([1, 2, null])
+  })
+
   it('stays put when favorites is empty', () => {
     store.toggleFavorite(1)
     store.toggleFavorite(3)

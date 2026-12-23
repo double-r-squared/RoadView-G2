@@ -2,6 +2,7 @@ import { waitForEvenAppBridge, type EvenAppBridge } from '@evenrealities/even_hu
 import { log } from './debug'
 import { Display } from './hud/display'
 import { Hud } from './hud/hud'
+import { LocationWatcher } from './location'
 import { toInput } from './hud/input'
 import { cannedVoice, GlassesVoice } from './speech'
 import { PhoneUI, type GlassesLink } from './phone'
@@ -55,6 +56,7 @@ const glasses: GlassesLink = {
     phone.render()
   },
   open: (camera) => hud?.openCamera(camera),
+  showing: null,
 }
 
 function setGlasses(connected: boolean, battery?: number): void {
@@ -73,6 +75,16 @@ async function boot(): Promise<void> {
     ? { get: (key) => bridge!.getLocalStorage(key), set: (key, value) => bridge!.setLocalStorage(key, value) }
     : browserStorage)
 
+  // In development, ?at=47.6,-122.3 stands in for the phone's location.
+  const at = import.meta.env.DEV ? new URLSearchParams(location.search).get('at')?.split(',').map(Number) : null
+  const source = at ? {
+    getAppLocation: async () => ({ latitude: at[0], longitude: at[1] }),
+    startAppLocationUpdates: async () => true,
+    stopAppLocationUpdates: async () => true,
+    onAppLocationChanged: () => () => {},
+  } : bridge
+  if (source) phone.useLocation((onChange) => new LocationWatcher(source, onChange))
+
   if (bridge) {
     const connected = bridge
     const say = import.meta.env.DEV ? new URLSearchParams(location.search).get('say') : null
@@ -83,6 +95,11 @@ async function boot(): Promise<void> {
       // Mode 1 asks the user to confirm before closing.
       connected.shutDownPageContainer(1).catch((err) => log(`[boot] Exit: ${errorText(err)}`))
     })
+    hud.onShow = (cameraID) => {
+      if (glasses.showing === cameraID) return
+      glasses.showing = cameraID
+      phone.updateShowing()
+    }
     hud.start()
     connected.onEvenHubEvent((event) => {
       const input = toInput(event)
