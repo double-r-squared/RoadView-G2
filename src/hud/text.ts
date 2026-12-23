@@ -17,19 +17,6 @@ export function fit(text: string, px: number): string {
   return pxTruncate(text.replace(/\s+/g, ' ').trim(), px)
 }
 
-// Wraps text to a few lines and ends it with "..." when it does not fit.
-export function clamp(text: string, px: number, maxLines: number): string {
-  const words = text.replace(/\s+/g, ' ').trim().split(' ')
-  const lines: string[] = []
-  while (words.length && lines.length < maxLines - 1) {
-    let line = words.shift()!
-    while (words.length && getTextWidth(`${line} ${words[0]}`) <= px) line += ` ${words.shift()}`
-    lines.push(fit(line, px))
-  }
-  if (words.length) lines.push(fit(words.join(' '), px))
-  return lines.join('\n')
-}
-
 export function alignRight(text: string, px: number): string {
   return text && spaces(px - getTextWidth(text) - 2) + text
 }

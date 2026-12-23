@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Display } from '../src/hud/display'
 import { placement } from '../src/hud/images'
 import { toInput } from '../src/hud/input'
-import { alignRight, clamp, navText, navWindow, shortTitle } from '../src/hud/text'
+import { alignRight, navText, navWindow, shortTitle } from '../src/hud/text'
 
 const flush = () => new Promise((done) => setTimeout(done, 150))
 
@@ -30,16 +30,6 @@ describe('menu text', () => {
   it('lines up right edges', () => {
     for (const text of ['8°F', '-12°F']) expect(Math.abs(getTextWidth(alignRight(text, 76)) - 74)).toBeLessThanOrEqual(3)
     expect(alignRight('', 76)).toBe('')
-  })
-
-  it('wraps and cuts text to a few lines', () => {
-    const text = 'ALERT: ' + 'The right lane is closed. '.repeat(9)
-    const lines = clamp(text, 360, 2).split('\n')
-    expect(lines).toHaveLength(2)
-    expect(lines[1]).toMatch(/(\.\.\.|…)$/)
-    for (const line of lines) expect(getTextWidth(line)).toBeLessThanOrEqual(360)
-    expect(clamp('Short', 360, 2)).toBe('Short')
-    expect(clamp('', 360, 2)).toBe('')
   })
 
   it('shortens WSDOT titles', () => {

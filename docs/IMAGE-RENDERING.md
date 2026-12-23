@@ -53,7 +53,8 @@ rounded corners, then cuts the grid row by row into separate PNG tiles. See
 
 | Screen | Grid | Tile size | Total size |
 | --- | --- | --- | --- |
-| Cameras preview | 1 image | 288x144 | 288x144 |
+| Cameras preview, open camera | 1 image | 288x144 | 288x144 |
+| Cameras preview, previous and next | 2 images | 288x66 | 288x66 each, at 30% brightness (`renderWheel()`) |
 | Cameras expanded | 2x2 | 192x120 | 384x240 |
 
 ## Buffer

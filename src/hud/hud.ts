@@ -5,9 +5,9 @@ import type { Voice } from '../speech'
 import type { Store } from '../store'
 import { errorText, type CameraEntry, type Road } from '../types'
 import type { Display, ImageBox, Page, TextBox } from './display'
-import { blankTile, renderTiles, type TileGrid } from './images'
+import { blankTile, renderTiles, renderWheel, type TileGrid } from './images'
 import type { HudInput } from './input'
-import { alignRight, clamp, clock, fit, LINE_HEIGHT, listeningRule, MARKER_W, navText, plural, RULE, shortTitle, workingRule } from './text'
+import { alignRight, clock, fit, listeningRule, MARKER_W, navText, plural, RULE, shortTitle, workingRule } from './text'
 
 // Folders (Favorites, then every road) -> Cameras (list with a live preview)
 // -> the preview, entered: the border moves to it, as in Autumn G2, and its
@@ -21,11 +21,9 @@ type SearchScreen = { name: 'search'; phase: 'listening' | 'working' | 'failed';
 // Every camera fills the same places; anything unknown is left out.
 //   temperature  far right of the name row when expanded, otherwise in side
 //   side         beside the preview: short facts, one per line
-//   text         under the preview the road report; beside the expanded
-//                picture everything, with the alerts in full
+//   text         beside the expanded picture: everything, with the alerts in full
 interface CameraInfo { temperature: string; side: string; text: string }
 const NO_INFO: CameraInfo = { temperature: '', side: '', text: '' }
-const hasInfo = ({ side, text }: CameraInfo) => !!(side || text)
 type Screen = { name: 'folders' } | SearchScreen | CameraScreen
 
 const W = 576
@@ -43,16 +41,25 @@ const MAX_LISTEN_MS = 6_000
 const ANIMATION_MS = 100
 const MAX_TEXT = 1_000 // limit for a new text box
 const SETTLE_MS = 400 // wait for scrolling to stop before loading an image
-const BUFFER = [1, 2, -1] // neighbors whose pictures are made ready in advance
+const LOADING = 'Loading...'
+const BUFFER = [1, -1, 2] // neighbors whose pictures are made ready in advance
 
-// The preview is a single image of the largest size allowed, so it changes in
-// one go while scrolling. The expanded picture is bigger and needs four.
+// The preview is a wheel: the open camera in the middle, with the previous one
+// above and the next one below, dimmed and cut off by the edge of the display.
+// Each is a single image, so it changes in one go while scrolling. The open one
+// has the largest size allowed. The expanded picture is bigger and needs four.
 const PREVIEW: TileGrid = { cols: 1, rows: 1, width: 288, height: 144 }
 const EXPANDED: TileGrid = { cols: 2, rows: 2, width: 192, height: 120 }
+const WHEEL_X = PANE_X + 3
+const WHEEL_Y = (H - PREVIEW.height) / 2
+const WHEEL_GAP = 6
+const STRIP_H = WHEEL_Y - WHEEL_GAP
+const STRIPS = [ // tile: place in what renderWheel() returns
+  { name: 'above', step: -1, tile: 1, y: 0 },
+  { name: 'below', step: 1, tile: 2, y: H - STRIP_H },
+]
 const EXPANDED_Y = 36
 const TEMP_W = 80
-const INFO_LINES = 3 // under the preview
-const INFO_H = INFO_LINES * LINE_HEIGHT + 6
 const SIDE_X = EXPANDED.cols * EXPANDED.width + 4
 
 const FAVORITES = 'Favorites'
@@ -171,10 +178,9 @@ export class Hud {
     if (cameras.length < 2) return
     screen.index = wrap(screen.index + (type === 'down' ? 1 : -1), cameras.length)
     this.openID = cameras[screen.index].cameraID
-    // The glasses keep the scroll position of a box, and the picture moves when
-    // there is nothing to say, so both cases need a new page.
+    // The glasses keep the scroll position of a box, so that needs a new page.
     const info = this.cameraInfo()
-    if (hasInfo(info) !== hasInfo(this.info) || (view !== 'list' && (info.text || this.info.text))) {
+    if (view === 'expanded' && (info.text || this.info.text)) {
       return this.showCameras(folder, screen.index, view, true)
     }
     this.showInfo(info)
@@ -329,11 +335,10 @@ export class Hud {
     this.enter({ name: 'cameras', folder, index, view }, view === 'expanded' ? EXPANDED : PREVIEW)
     const info = this.info = this.cameraInfo()
     // A picture that is ready replaces the old one directly.
-    const note = this.note = this.readyTiles(this.cameras(folder)[index], this.grid!) ? '' : 'Loading...'
-    const capture = info.text && view !== 'list' ? 'info' : undefined
+    const note = this.note = this.readyTiles(this.cameras(folder)[index], this.grid!) ? '' : LOADING
     if (view === 'expanded') {
       this.show({
-        capture,
+        capture: info.text ? 'info' : undefined,
         text: [
           { ...this.headingBox(this.cameraHeader(), W), x: 2, w: W - TEMP_W - 2, y: 2, h: HEADING_H - 2, padding: 0 },
           this.temperatureBox(),
@@ -343,24 +348,22 @@ export class Hud {
         images: tileBoxes(EXPANDED, 0, EXPANDED_Y),
       })
     } else {
-      // With nothing to say about the camera, the picture sits in the middle.
-      const roomy = !hasInfo(info)
-      const paneH = H - HEADING_H // level with the list
-      const x = roomy ? PANE_X + (PANE_W - PREVIEW.width) / 2 : PANE_X + 2
-      const y = HEADING_H + (roomy ? Math.floor((paneH - PREVIEW.height) / 2) : 3)
-      const sideX = x + PREVIEW.width + 2
+      const sideX = WHEEL_X + PREVIEW.width + 2
       const list = this.navBox(this.cameraLabels(folder), index, NAV_W)
       this.show({
-        capture,
         text: [
           { ...this.headingBox(fit(folder, NAV_W - LABEL_X - PAD), NAV_W - LABEL_X + 2), x: LABEL_X - 2 },
           { ...list, y: HEADING_H, h: H - HEADING_H, padding: 5, color: MENU_COLOR, border: view === 'list' },
-          this.box('note', x, y, PREVIEW.width, 60, note),
-          { ...this.box('info', PANE_X + 1, y + PREVIEW.height + 1, PANE_W - 2, INFO_H, info.text), padding: 3 },
-          ...(roomy ? [] : [{ ...this.box('side', sideX, y, W - sideX - 2, PREVIEW.height, info.side), padding: 1 }]),
-          ...(view === 'preview' ? [{ ...this.box('focus', PANE_X, HEADING_H, PANE_W, paneH, ''), border: true }] : []),
+          this.box('note', WHEEL_X, WHEEL_Y, PREVIEW.width, 60, this.noteText()),
+          { ...this.box('side', sideX, WHEEL_Y, W - sideX - 2, PREVIEW.height, this.sideText()), padding: 1 },
+          ...(view === 'preview'
+            ? [{ ...this.box('focus', PANE_X, WHEEL_Y - 3, PANE_W, PREVIEW.height + 6, ''), border: true }]
+            : []),
         ],
-        images: tileBoxes(PREVIEW, x, y),
+        images: [
+          ...tileBoxes(PREVIEW, WHEEL_X, WHEEL_Y),
+          ...STRIPS.map(({ name, y }) => ({ name, x: WHEEL_X, y, w: PREVIEW.width, h: STRIP_H })),
+        ],
       })
     }
     if (scrolling && note) this.settleTimer = setTimeout(() => this.loadImage(), SETTLE_MS)
@@ -378,7 +381,7 @@ export class Hud {
   }
 
   // Fills the template for the open camera. The preview only counts alerts, and
-  // the list cuts the road report short.
+  // leaves the road report to the expanded view.
   private cameraInfo(): CameraInfo {
     if (this.screen.name !== 'cameras') return NO_INFO
     const { folder, index, view } = this.screen
@@ -392,11 +395,10 @@ export class Hud {
       return { temperature, side: '', text: [facts, ...alerts].filter(Boolean).join('\n\n').slice(0, MAX_TEXT) }
     }
     const count = known.alerts.length ? [plural(known.alerts.length, 'alert')] : []
-    const report = road.join('\n')
     return {
       temperature: '',
       side: [known.temperature, ...traffic.map((line) => line.replace(' and ', ' & ')), ...sky, ...wind, ...count].filter(Boolean).join('\n'),
-      text: view === 'list' ? clamp(report, PANE_W - 12, INFO_LINES) : report,
+      text: '',
     }
   }
 
@@ -408,7 +410,7 @@ export class Hud {
     const before = this.info
     this.info = info
     if (info.temperature !== before.temperature) this.display.text('temp', info.temperature)
-    if (info.side !== before.side) this.display.text('side', info.side)
+    if (info.side !== before.side) this.display.text('side', this.sideText())
     if (info.text !== before.text) this.display.text('info', info.text)
   }
 
@@ -417,30 +419,38 @@ export class Hud {
     if (this.screen.name !== 'cameras') return
     const { folder, index, view } = this.screen
     const info = this.cameraInfo()
-    const moves = hasInfo(info) !== hasInfo(this.info) || (view !== 'list' && !info.text !== !this.info.text)
-    if (moves) this.showCameras(folder, index, view)
+    if (!info.text !== !this.info.text) this.showCameras(folder, index, view)
     else this.showInfo(info)
   }
 
-  // Loading or error, shown where the picture goes and empty once it is there.
+  // Loading or an error goes where the picture will be. In the preview the last
+  // picture stays until the next one replaces it, so Loading goes beside it.
   private updateCamera(state: string): void {
     if (state === this.note) return
     this.note = state
-    this.display.text('note', state)
+    this.display.text('note', this.noteText())
+    this.display.text('side', this.sideText())
+  }
+
+  private noteText(): string {
+    return this.grid === PREVIEW && this.note === LOADING ? '' : this.note
+  }
+
+  private sideText(): string {
+    return this.note === LOADING ? LOADING : this.info.side
   }
 
   // ─── Images ────────────────────────────────────────────────────────────────
 
-  // The selection moved: clear the old picture at once so it is never shown
-  // under the new title, then load when scrolling stops. A picture from the
-  // buffer is sent right away instead.
+  // The selection moved. A picture from the buffer is sent right away; others
+  // load when scrolling stops. The preview is never blanked, only replaced.
   private changeImage(): void {
     if (this.screen.name !== 'cameras' || !this.grid) return
     const camera = this.cameras(this.screen.folder)[this.screen.index]
     if (this.readyTiles(camera, this.grid)) return this.loadImage()
     this.loadID++
-    this.clearTiles(this.loadID)
-    this.updateCamera('Loading...')
+    if (this.grid === EXPANDED) this.clearTiles(this.loadID)
+    this.updateCamera(LOADING)
     clearTimeout(this.settleTimer)
     this.settleTimer = setTimeout(() => this.loadImage(), SETTLE_MS)
   }
@@ -470,8 +480,7 @@ export class Hud {
       if (id !== this.loadID) return
       if (grid === EXPANDED) this.display.text('header', this.cameraHeader())
       this.updateCamera('')
-      tiles.forEach((png, i) => this.display.image(`tile-${i}`, png))
-      void this.fillBuffer(id, grid)
+      tiles.slice(0, grid.cols * grid.rows).forEach((png, i) => this.display.image(`tile-${i}`, png))
     } catch (err) {
       if (id !== this.loadID) return
       log(`[hud] ${camera.title}: ${errorText(err)}`)
@@ -479,6 +488,7 @@ export class Hud {
       if (grid === EXPANDED) this.display.text('header', this.cameraHeader())
       this.updateCamera(errorText(err))
     }
+    void this.fillBuffer(id, grid)
   }
 
   private readyTiles(camera: CameraEntry, grid: TileGrid): number[][] | undefined {
@@ -488,7 +498,9 @@ export class Hud {
 
   private async prepare(camera: CameraEntry, grid: TileGrid, fresh = false): Promise<number[][]> {
     const snapshot = await fetchSnapshot(camera.imageURL, fresh)
-    const tiles = await renderTiles(snapshot.image, grid)
+    const tiles = grid === PREVIEW
+      ? await renderWheel(snapshot.image, grid.width, grid.height, STRIP_H)
+      : await renderTiles(snapshot.image, grid)
     this.ready.set(snapshot, (this.ready.get(snapshot) ?? new Map()).set(grid, tiles))
     return tiles
   }
@@ -496,22 +508,39 @@ export class Hud {
   // The glasses cannot hold hidden pictures: stacked images can only change
   // order with a new page, which clears them. So the next two and the previous
   // one wait here, fetched and converted, and only have to be sent. Each is kept
-  // in both sizes, starting with the other size of the camera on screen.
+  // in both sizes, starting with the ones visible in the wheel.
   private async fillBuffer(id: number, grid: TileGrid): Promise<void> {
     if (this.screen.name !== 'cameras') return
     const { folder, index } = this.screen
     const cameras = this.cameras(folder)
     const other = grid === PREVIEW ? EXPANDED : PREVIEW
     const wanted: [number, TileGrid][] = [
-      [0, other],
+      ...(grid === EXPANDED ? [[0, other] as [number, TileGrid]] : []),
       ...BUFFER.map((step): [number, TileGrid] => [step, grid]),
+      ...(grid === PREVIEW ? [[0, other] as [number, TileGrid]] : []),
       ...BUFFER.map((step): [number, TileGrid] => [step, other]),
     ]
+    const strips = grid === PREVIEW && cameras.length > 1 ? STRIPS : []
+    const showStrips = (only?: number) => strips.forEach(({ name, step, tile }) => {
+      const tiles = this.readyTiles(cameras[wrap(index + step, cameras.length)], PREVIEW)
+      if (tiles && (only === undefined || only === step)) this.display.image(name, tiles[tile])
+    })
+    showStrips()
     for (const [step, size] of wanted) {
       if (id !== this.loadID) return // moved on; the new camera fills its own
       const camera = cameras[wrap(index + step, cameras.length)]
       if (!camera || this.readyTiles(camera, size)) continue
-      await this.prepare(camera, size).catch((err) => log(`[hud] Buffer ${camera.title}: ${errorText(err)}`))
+      try {
+        await this.prepare(camera, size)
+        if (id === this.loadID && size === grid) showStrips(step)
+      } catch (err) {
+        log(`[hud] Buffer ${camera.title}: ${errorText(err)}`)
+        const strip = strips.find((s) => s.step === step)
+        if (strip && size === grid) {
+          const blank = await blankTile(grid.width, STRIP_H)
+          if (id === this.loadID) this.display.image(strip.name, blank)
+        }
+      }
     }
   }
 

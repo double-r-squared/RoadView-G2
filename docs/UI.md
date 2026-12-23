@@ -92,11 +92,12 @@ Favorites, every road folder, and Search results use this same camera list.
 | --- | --- | --- | --- |
 | `header` | text | 0-150,0,h 31 | Folder name, brightness 4, lined up with the names in the list (`LABEL_X`). |
 | `nav` | text | 0,31,150,257 | Camera list, `>` selection, scrolling arrows. Brightness 2; has the border until the preview is entered. |
-| `note` | text | over the picture, h 60 | Loading or error text; empty once the picture is shown. |
-| `info` | text | 155,179,420,87 | Conditions near the camera. List: the road report, cut to three lines by `clamp()`. Entered: all of it. Alerts are only counted here, in `side`. When entered and not empty, this box captures input so the glasses scroll it. |
-| `side` | text | 446,34,128,144 | Short facts beside the picture, one per line: temperature, traffic per direction, sky, wind, number of alerts. |
-| `focus` | text (border) | 154,31,422,257 | Empty box that outlines the preview. Only while the preview is entered. |
-| `tile-0` | image | 156,34,288,144 | The live preview: one image of the largest size allowed, so it does not tear. Without conditions it is centered in the pane: 221,87. |
+| `note` | text | 157,72,288,60 | Loading or error text; empty once the picture is shown. |
+| `side` | text | 447,72,127,144 | Short facts beside the picture, one per line: temperature, traffic per direction, sky, wind, number of alerts. |
+| `focus` | text (border) | 154,69,422,150 | Empty box that outlines the open camera. Only while the preview is entered. |
+| `tile-0` | image | 157,72,288,144 | The open camera: one image of the largest size allowed, so it does not tear. |
+| `above` | image | 157,0,288,66 | Lower end of the previous camera's picture, dimmed and cut off by the display's edge. |
+| `below` | image | 157,222,288,66 | Upper end of the next camera's picture, dimmed and cut off the same way. |
 
 ### Cameras (expanded)
 
@@ -153,7 +154,7 @@ the current screen. Other events (for example IMU reports) are ignored.
 | Screen | Scroll up/down | Click | Double-click | Menu |
 | --- | --- | --- | --- | --- |
 | Folders | Select a folder, wrapping; ignored when no folders are loaded. | Open Cameras for the selected folder if it has cameras (empty Favorites does not open); when the road list is empty, click loads cameras. | Exit with `shutDownPageContainer(1)`. | Refresh reloads roads; Roads returns to Folders; Favorites opens the Favorites folder when non-empty; Search starts listening. |
-| Cameras | Change camera, wrapping (needs 2+ cameras); old tiles clear, then the preview loads after 400 ms settle. | Enter the preview; again: expand the camera. | List: back to Folders. Entered preview: back to the list. | Refresh refetches the image fresh; Roads returns to Folders; Favorites opens the Favorites folder when non-empty; Search starts listening. |
+| Cameras | Change camera, wrapping (needs 2+ cameras); buffered pictures are sent at once, others after a 400 ms settle; preview pictures are replaced without blanking. | Enter the preview; again: expand the camera. | List: back to Folders. Entered preview: back to the list. | Refresh refetches the image fresh; Roads returns to Folders; Favorites opens the Favorites folder when non-empty; Search starts listening. |
 | Cameras (expanded) | Change camera, wrapping (needs 2+ cameras); old tiles clear, then the image loads after 400 ms settle. | Collapse back to the camera list. | Collapse back to the camera list. | Refresh refetches the image fresh; Roads returns to Folders; Favorites opens the Favorites folder when non-empty; Search starts listening. |
 | Search | Ignored. | Listening (menu-started): finish. Failed: try again. | Cancel to Folders from any search phase. | Search restarts listening; Roads/Favorites switch screens; Refresh reloads roads. |
 

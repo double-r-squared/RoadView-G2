@@ -8,13 +8,14 @@ const { snapshots, fetched } = vi.hoisted(() => ({ snapshots: new Map<string, ob
 vi.mock('../src/hud/images', () => ({
   blankTile: async () => [0],
   renderTiles: async () => [[1], [1], [1], [1]],
+  renderWheel: async (image: { url: string }) => [[1, +image.url], [2, +image.url], [3, +image.url]],
 }))
 vi.mock('../src/api', () => ({
   cachedSnapshot: (url: string) => snapshots.get(url) ?? null,
   fetchSnapshot: async (url: string) => {
     if (!snapshots.has(url)) {
       fetched.push(url)
-      snapshots.set(url, { image: {}, fetchedAt: 0 })
+      snapshots.set(url, { image: { url }, fetchedAt: 0 })
     }
     return snapshots.get(url)
   },
@@ -31,21 +32,19 @@ class FakeDisplay {
   images: string[] = []
   bordered: string[] = []
   capture: string | undefined
-  tileX = 0
-  paneTop: (number | undefined)[] = []
+  pages = 0
   show(page: Page) {
     this.boxes = new Map(page.text.map((b) => [b.name, b.content]))
     this.bordered = page.text.filter((b) => b.border).map((b) => b.name)
     this.capture = page.capture
-    this.tileX = page.images?.[0]?.x ?? 0
-    this.paneTop = [page.text.find((b) => b.name === 'nav')?.y, page.text.find((b) => b.name === 'focus')?.y]
+    this.pages++
     this.images = (page.images ?? []).map((b) => `${b.w}x${b.h}`)
   }
   text(name: string, content: string) {
     if (this.boxes.has(name)) this.boxes.set(name, content)
   }
-  sent = 0
-  image(_name: string, png: number[]) { if (png[0] === 1) this.sent++ }
+  pictures: Record<string, number[]> = {}
+  image(name: string, png: number[]) { this.pictures[name] = png }
   get selected() {
     return this.boxes.get('nav')?.split('\n').find((l) => l.startsWith('> '))?.slice(2)
   }
@@ -80,7 +79,7 @@ describe('glasses navigation', () => {
     expect(display.selected).toBe('I-90')
     send('click', 'down')
     expect(display.selected).toBe('Cam 4')
-    expect(display.images).toEqual(['288x144'])
+    expect(display.images).toEqual(['288x144', '288x66', '288x66'])
     expect(display.boxes.get('header')).toBe('I-90')
     expect(display.bordered).toEqual(['nav'])
     send('click')
@@ -123,28 +122,23 @@ describe('glasses navigation', () => {
     store.setRoads([{ name: 'I-5', cameras: [1, 2, 3].map((id) => (
       { cameraID: id, title: `Cam ${id}`, imageURL: '', road: 'I-5', latitude: id === 3 ? 46 : 47, longitude: -122 })) }])
     send('down', 'click')
-    const centered = display.tileX
-    expect(display.boxes.get('info')).toBe('')
+    const { pages } = display
     const place = { RoadName: '005', Direction: 'NB', Latitude: 47, Longitude: -122 }
     store.setConditions({
       flow: [{ FlowReadingValue: 3, FlowStationLocation: place }], weather: [], passes: [],
       alerts: [{ HeadlineDescription: 'Lane closed. '.repeat(9).trim(), StartRoadwayLocation: place }],
     })
-    expect(display.tileX).toBeLessThan(centered)
-    expect(display.boxes.get('info')).toBe('')
-    expect(display.boxes.get('side')).toBe('NB: Heavy\n1 alert')
+    snapshots.set('', { image: { url: '' }, fetchedAt: 0 })
+    send('click', 'back')
+    display.pages = pages
     expect(display.capture).toBeUndefined()
     send('click')
-    expect(display.boxes.get('info')).toBe('')
     expect(display.capture).toBeUndefined()
-    expect(display.paneTop[1]).toBe(display.paneTop[0])
-    expect(display.images).toEqual(['288x144'])
     send('down')
     expect(display.selected).toBe('Cam 2')
     send('down')
     expect(display.selected).toBe('Cam 3')
-    expect(display.tileX).toBe(centered)
-    expect(display.capture).toBeUndefined()
+    expect(display.pages).toBe(pages + 1) // entering; scrolling only updates
     expect(display.bordered).toEqual(['focus'])
     send('up', 'click')
     expect(display.boxes.get('header')).toBe('I-5 · Cam 2')
@@ -155,22 +149,21 @@ describe('glasses navigation', () => {
     expect(display.capture).toBeUndefined()
   })
 
-  it('puts the road report under the preview, and scrolls it once entered', () => {
+  it('keeps the road report for the expanded view', async () => {
     store.setRoads([{ name: 'US 2', cameras: [1, 2].map((id) => (
-      { cameraID: id, title: `Cam ${id}`, imageURL: '', road: 'US 2', latitude: 47, longitude: -121 })) }])
-    const report = 'Compact snow and ice on the roadway. '.repeat(6).trim()
+      { cameraID: id, title: `Cam ${id}`, imageURL: `${id}`, road: 'US 2', latitude: 47, longitude: -121 })) }])
     store.setConditions({ flow: [], alerts: [], weather: [], passes: [{
-      MountainPassName: 'Stevens Pass US 2', Latitude: 47, Longitude: -121, RoadCondition: report,
+      MountainPassName: 'Stevens Pass US 2', Latitude: 47, Longitude: -121, RoadCondition: 'Compact snow',
       RestrictionOne: { RestrictionText: 'Traction tires advised' },
     }] })
     send('down', 'click')
-    expect(display.boxes.get('info')).toMatch(/^Road: Compact[^]*(\.\.\.|…)$/)
+    expect(display.boxes.get('side')).toBe('Loading...')
+    await vi.advanceTimersByTimeAsync(0)
     expect(display.boxes.get('side')).toBe('1 alert')
-    send('click')
-    expect(display.boxes.get('info')).toBe(`Road: ${report}`)
+    expect([...display.boxes.values()].join()).not.toContain('Compact')
+    send('click', 'click')
+    expect(display.boxes.get('info')).toBe('Road: Compact snow\n\nALERT:\nTraction tires advised')
     expect(display.capture).toBe('info')
-    send('click')
-    expect(display.boxes.get('info')).toBe(`Road: ${report}\n\nALERT:\nTraction tires advised`)
   })
 
   it('keeps the neighbors ready, so scrolling does not wait', async () => {
@@ -186,17 +179,19 @@ describe('glasses navigation', () => {
     send('up', 'back')
     await vi.advanceTimersByTimeAsync(0)
     fetched.length = 0
-    const { sent } = display
+    expect(display.pictures).toMatchObject({ 'tile-0': [1, 1], above: [2, 6], below: [3, 2] })
     send('down')
+    expect(display.pictures).toMatchObject({ 'tile-0': [1, 2], above: [2, 1], below: [3, 3] })
     await vi.advanceTimersByTimeAsync(0)
-    expect(display.sent).toBe(sent + 4) // the fake renderer makes four tiles
-    expect(display.boxes.get('note')).toBe('')
     expect(snapshots.has('4')).toBe(true)
+    // Past the buffer the old picture stays until the new one is there.
     send('up', 'up', 'up')
     await vi.advanceTimersByTimeAsync(0)
-    expect(display.boxes.get('note')).toBe('Loading...')
+    expect(display.boxes.get('side')).toBe('Loading...')
+    expect(display.pictures['tile-0'][0]).toBe(1)
     await vi.advanceTimersByTimeAsync(400)
-    expect(display.boxes.get('note')).toBe('')
+    expect(display.boxes.get('side')).toBe('')
+    expect(display.pictures).toMatchObject({ 'tile-0': [1, 5], above: [2, 4], below: [3, 6] })
     expect(display.selected).toBe('Cam 5')
   })
 
