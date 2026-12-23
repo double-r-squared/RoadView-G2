@@ -1,10 +1,6 @@
-// Cloudflare Worker — CORS proxy for WSDOT API
-// Only proxies requests to wsdot.wa.gov and images.wsdot.wa.gov
-
-const ALLOWED_ORIGINS = new Set([
-  'https://wsdot.wa.gov',
-  'https://images.wsdot.wa.gov',
-])
+// Cloudflare Worker: CORS proxy for the WSDOT API and camera image hosts.
+// Usage: GET /proxy?url=<encoded-url>. Only hosts in hosts.ts are forwarded.
+import { parseAllowedTarget } from './hosts'
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -12,57 +8,47 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Headers': 'Content-Type',
 }
 
+const MAX_REDIRECTS = 3
+
+function reply(body: string | null, status: number): Response {
+  return new Response(body, { status, headers: CORS_HEADERS })
+}
+
 export default {
   async fetch(request: Request): Promise<Response> {
-    // Handle CORS preflight
-    if (request.method === 'OPTIONS') {
-      return new Response(null, { status: 204, headers: CORS_HEADERS })
+    if (request.method === 'OPTIONS') return reply(null, 204)
+    if (request.method !== 'GET') return reply('Method not allowed', 405)
+
+    const raw = new URL(request.url).searchParams.get('url')
+    if (!raw) return reply('Missing ?url= parameter', 400)
+
+    let target = parseAllowedTarget(raw)
+    if (!target) return reply('Target not allowed', 403)
+
+    // Redirects are followed by hand so each hop is checked against the list.
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      let upstream: Response
+      try {
+        upstream = await fetch(target.href, {
+          headers: { 'User-Agent': 'RoadView/1.0' },
+          redirect: 'manual',
+        })
+      } catch {
+        return reply('Upstream request failed', 502)
+      }
+
+      const location = upstream.headers.get('Location')
+      if (upstream.status >= 300 && upstream.status < 400 && location) {
+        target = parseAllowedTarget(new URL(location, target).href)
+        if (!target) return reply('Redirect target not allowed', 403)
+        continue
+      }
+
+      const response = new Response(upstream.body, upstream)
+      response.headers.delete('Set-Cookie')
+      for (const [key, value] of Object.entries(CORS_HEADERS)) response.headers.set(key, value)
+      return response
     }
-
-    // Only allow GET
-    if (request.method !== 'GET') {
-      return new Response('Method not allowed', { status: 405, headers: CORS_HEADERS })
-    }
-
-    // Extract the target URL from the path: /proxy?url=<encoded-url>
-    const { searchParams } = new URL(request.url)
-    const targetURL = searchParams.get('url')
-
-    if (!targetURL) {
-      return new Response('Missing ?url= parameter', { status: 400, headers: CORS_HEADERS })
-    }
-
-    // Validate the target is an allowed origin
-    let parsed: URL
-    try {
-      parsed = new URL(targetURL)
-    } catch {
-      return new Response('Invalid URL', { status: 400, headers: CORS_HEADERS })
-    }
-
-    if (!ALLOWED_ORIGINS.has(parsed.origin)) {
-      return new Response(`Origin not allowed: ${parsed.origin}`, { status: 403, headers: CORS_HEADERS })
-    }
-
-    // Forward the request to WSDOT
-    const upstream = await fetch(targetURL, {
-      headers: {
-        'User-Agent': 'RoadView/1.0',
-      },
-    })
-
-    // Clone the response and add CORS headers
-    const response = new Response(upstream.body, {
-      status: upstream.status,
-      statusText: upstream.statusText,
-      headers: upstream.headers,
-    })
-
-    // Add CORS headers (overwrites if present)
-    for (const [key, value] of Object.entries(CORS_HEADERS)) {
-      response.headers.set(key, value)
-    }
-
-    return response
+    return reply('Too many redirects', 502)
   },
 }

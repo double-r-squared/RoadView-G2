@@ -1,0 +1,261 @@
+# UI
+
+## Shared design with Autumn G2
+
+Road View uses the same visual language as Autumn G2 (`src/style.css`):
+warm near-black surfaces for dark mode, Inter at regular weight, 6 px corners,
+one yellow action color, and pixel icons from even-toolkit under MIT.
+
+- Font: Inter variable via `@fontsource-variable/inter`; body is 15 px / 1.25
+  regular with `-0.01em` letter spacing. Headings are 17 px regular; dim text is
+  13 px.
+- Icons: bundled SVGs in `src/assets/icons/`, from even-toolkit under the MIT
+  license (`src/assets/icons/LICENSE-even-toolkit.txt`, Copyright 2026
+  fabioglimb). Examples: `guide-search.svg` (search), `status-glasses.svg`,
+  `status-fav.svg`, `status-unfav.svg`, `menu-gear.svg`, `guide-back.svg`,
+  `edit-restore.svg` (refresh), `edit-cross.svg` (remove), and the
+  chevron/brightness icons.
+- Controls: buttons are 40 px minimum height, corner radius 6 px; icon buttons
+  are 44x44; list rows are at least 52 px. The search field is 48 px high with
+  6 px corners, a 20 px search icon, an `--input` background, and a 2 px yellow
+  focus outline (text color in light theme). The theme switch cycles
+  `light` -> `dark` -> `system`; `system` removes `data-theme` and follows
+  `prefers-color-scheme`.
+- Phone layout: centered column max 560 px, sticky `.page-header` with back
+  button, title, and optional count, cards and `.split` rows with label on the
+  left and control on the right, and a 4:3 expanded image frame per camera row.
+  On the Roads root, when cameras are loaded, the search bar sits above the
+  content; typing filters roads and cameras and only the content below the
+  field re-renders so the keyboard stays open.
+- Glasses layout: 576x288 canvas. Folders and the camera list split into a
+  menu/nav column on the left and preview/content on the right; the camera list
+  pins a header at the top of the right side. The expanded camera puts the
+  image on the left and a text column on the right. Search is a centered panel
+  with a footer. Images sit below text.
+
+### Colors (`src/style.css`)
+
+| Token | Dark | Light |
+| --- | --- | --- |
+| `--bg` | `#0c0a07` | `#eee` |
+| `--surface` | `#161310` | `#fff` |
+| `--surface-light` | `#201c17` | `#f6f6f6` |
+| `--surface-lighter` | `#2c2620` | `#e4e4e4` |
+| `--text` | `#f0ebe3` | `#232323` |
+| `--dim` | `#8a7f72` | `#6b6b6b` |
+| `--border` | `#28221a` | `#e4e4e4` |
+| `--accent` | `#fff` | `#232323` |
+| `--on-accent` | `#0c0a07` | `#fff` |
+| `--yellow` | `#fef991` | `#fef991` |
+| `--positive` | `#26a69a` | `#4bb956` |
+| `--negative` | `#ef5350` | `#d9342b` |
+| `--input` | `rgb(255 255 255 / 8%)` | `rgb(35 35 35 / 8%)` |
+
+`prefers-reduced-motion` disables transitions.
+
+## Glasses HUD layout
+
+Navigation is **Folders** (Favorites first, then every road) -> **Cameras**
+(list with a live preview) -> the same camera **expanded** (384x288 image with
+a text column on the right). Favorites is a folder like any other; an empty
+Favorites folder does not open. **Search** opens from the menu or by holding;
+its results open as a Cameras list in the `Search` folder.
+
+- Canvas is `576 x 288`, origin top-left.
+- Menu/nav columns are text boxes filled by `navText()` in `src/hud/text.ts`:
+  `> ` marks the selected row, up/down arrows show when the list exceeds 7
+  rows, and labels are truncated by pixel width using `@evenrealities/pretext`.
+- `shortTitle()` strips the `"I-5 at MP 163.7: "` prefix from WSDOT titles when
+  a road is already shown.
+- Every page sends `menuObject` with items **Search** (id 4), **Refresh** (id
+  1), **Roads** (id 2), and **Favorites** (id 3).
+- `src/hud/display.ts` adds an invisible full-screen capture text container last
+  (576x288, `isEventCapture: 1`), and assigns every container a unique
+  `zOrderIndex` in this order: images, text, capture. Images therefore draw
+  below text and the capture box.
+
+### Folders
+
+| Name | Type | x,y,w,h | Purpose |
+| --- | --- | --- | --- |
+| `nav` | text (border) | 0,0,160,288 | Favorites + road list, `>` selection, scrolling arrows. |
+| `preview` | text | 164,0,412,250 | Selected folder summary: count and up to 4 titles, or loading/error/empty text. |
+| `clock` | text | 476,248,100,40 | Current time, updated every 5 s. |
+
+### Cameras (list)
+
+Favorites, every road folder, and Search results use this same camera list.
+
+| Name | Type | x,y,w,h | Purpose |
+| --- | --- | --- | --- |
+| `nav` | text (border) | 0,0,200,288 | Camera list, `>` selection, scrolling arrows. |
+| `header` | text | 204,0,372,68 | Pinned title, road, index/count, favorite mark. |
+| `note` | text | 204,72,372,60 | Loading, error, or empty status. |
+| `tile-0` | image | 210,72,288,108 | Top tile of the 288x216 live preview. |
+| `tile-1` | image | 210,180,288,108 | Bottom tile of the 288x216 live preview. |
+
+### Cameras (expanded)
+
+| Name | Type | x,y,w,h | Purpose |
+| --- | --- | --- | --- |
+| `tile-0` | image | 0,0,192,144 | Top-left tile of the 384x288 image. |
+| `tile-1` | image | 192,0,192,144 | Top-right tile. |
+| `tile-2` | image | 0,144,192,144 | Bottom-left tile. |
+| `tile-3` | image | 192,144,192,144 | Bottom-right tile. |
+| `side` | text | 388,0,188,288 | Road, counter, title, state, favorite mark. |
+
+### Search
+
+| Name | Type | x,y,w,h | Purpose |
+| --- | --- | --- | --- |
+| `hint` | text | 8,60,560,68 | `Say a road or a place,\nlike "I-90" or "Snoqualmie"` at brightness 2. |
+| `panel` | text (border, radius 12, padding 10) | 8,136,560,104 | State or error message, fitted to 536 px. |
+| `footer` | text | 18,176,540,56 | Animated rule plus action hint; padding 0, brightness 2. |
+
+The panel and footer are separate text boxes: the panel shows `Listening...`,
+`Searching...`, or the failure message; the footer shows the animated rule and
+the input hint.
+
+## Glasses controls
+
+Input mapping lives in `src/hud/input.ts`. A missing `eventType` means
+`CLICK_EVENT`; `DOUBLE_CLICK_EVENT` maps to back and comes only from the host;
+`LONG_PRESS_EVENT` maps to hold; `LONG_PRESS_RELEASE_EVENT` maps to release;
+`FOREGROUND_EXIT_EVENT` maps to background; `FOREGROUND_ENTER_EVENT` redraws
+the current screen. Other events (for example IMU reports) are ignored.
+
+| Screen | Scroll up/down | Click | Double-click | Menu |
+| --- | --- | --- | --- | --- |
+| Folders | Select a folder, wrapping; ignored when no folders are loaded. | Open Cameras for the selected folder if it has cameras (empty Favorites does not open); when the road list is empty, click loads cameras. | Exit with `shutDownPageContainer(1)`. | Refresh reloads roads; Roads returns to Folders; Favorites opens the Favorites folder when non-empty; Search starts listening. |
+| Cameras | Change camera, wrapping (needs 2+ cameras); old tiles clear, then the preview loads after 400 ms settle. | Expand the selected camera. | Back to Folders. | Refresh refetches the image fresh; Roads returns to Folders; Favorites opens the Favorites folder when non-empty; Search starts listening. |
+| Cameras (expanded) | Change camera, wrapping (needs 2+ cameras); old tiles clear, then the image loads after 400 ms settle. | Collapse back to the camera list. | Collapse back to the camera list. | Refresh refetches the image fresh; Roads returns to Folders; Favorites opens the Favorites folder when non-empty; Search starts listening. |
+| Search | Ignored. | Listening (menu-started): finish. Failed: try again. | Cancel to Folders from any search phase. | Search restarts listening; Roads/Favorites switch screens; Refresh reloads roads. |
+
+Holding (`hold`) on any non-search screen starts Search with `held = true`;
+releasing (`release`) finishes it. On a held search, click is ignored and
+release finishes; hold on a failed Search retries in held mode. Leaving the
+foreground while on Search returns to Folders. Search has a 6 s listening limit
+that finishes automatically.
+
+## Search and voice
+
+### States and footer
+
+- **Listening**: panel `Listening...`; footer is
+  `${listeningRule(step)}\n[Tap to search]` for a menu-started search or
+  `[Release to search]` for a held search.
+- **Working**: panel `Searching...`; footer is
+  `${workingRule(step)}\n[Double-tap to cancel]`. The transcription request is
+  in flight.
+- **Failed**: panel shows the error (`Did not catch that`, `No cameras for
+  "<heard>"`, `Microphone unavailable`, `Voice search is offline`, `Too many
+  searches. Wait a minute`, `Voice search failed (<status>)`); footer is
+  `${RULE}\n[Tap to try again]`. Click or hold retries.
+
+The panel and footer update through `Display`; the footer animation runs every
+100 ms (`ANIMATION_MS = 100`), incrementing `step`. Because `Display` replaces a
+pending job with the same key, only the latest pending footer frame is sent if
+the bridge falls behind.
+
+### Animated rules (from Autumn G2)
+
+`src/hud/text.ts` builds all rules from 27 rule cells with connected
+characters:
+
+- `RULE` is 27 `─` characters.
+- `listeningRule(step)` grows and shrinks a thick `━` band in the center. The
+  half-width cycles `[1, 2, 3, 4, 3, 2]` by `step % 6`, flanked by `════` and
+  `─` padding; the mirrored sides keep it centered.
+- `workingRule(step)` scrolls the 20-character wave `────════━━━━════────` across
+  the 27 cells from left to right, starting at `(step % 24) * 2 - 20` and
+  filling off-wave cells with `─`.
+
+Every frame has the same 27 cells and stays within the 540 px footer width.
+
+### Matching (`src/search.ts`)
+
+- `words()` lowercases, joins `I`/`SR`/`US` with their number (`I-90`, `i 90`,
+  `I90` -> `i90`), strips `interstate`/`highway`/`hwy`/`state route`/`route`
+  before digits, abbreviates street/avenue/road/boulevard/drive/highway/mount/
+  junction, and splits on non-alphanumerics.
+- A camera's target words are its road words, the numeric part of `I`/`SR`/`US`
+  road tokens, and the words of `shortTitle(title)`; mileposts are never in the
+  target, so a number query cannot match a milepost.
+- `searchCameras()` requires every query word to prefix-match some target
+  word; exact whole-word matches are counted and sort first (stable otherwise).
+  `searchRoads()` applies the same rule to road names only.
+- `spokenQuery()` lowercases, strips punctuation, normalizes `eye` -> `I`,
+  `u s` -> `US`, `s r` -> `SR`, removes filler words, and converts spoken
+  numbers to digits (`oh` = 0, tens plus units, so "five twenty" -> 520 and
+  "four oh five" -> 405). It tries the plain phrase and digit phrase, then
+  corrects misheard non-numeric words by edit distance (1 edit for 5-7 letters,
+  2 for 8+, none below 5), then tries the longest single words over 3
+  characters or containing digits. It returns the first candidate that finds a
+  camera, or `''`.
+- The phone search bar uses `searchCameras()` and `searchRoads()` directly:
+  results show matching road rows, up to 50 camera rows, and a
+  `"<n> more. Keep typing to narrow it down."` line past 50. `store.query` and
+  `store.results` are shared with the glasses in memory.
+
+### Speech-to-text
+
+- `GlassesVoice` records only between `start()` and `stop()`/`cancel()`. It
+  calls `audioControl(true, AudioInputSource.Glasses)`, collects
+  `audioEvent.audioPcm` chunks, and wraps them as a 16 kHz, 16-bit mono WAV.
+  Recordings under 0.3 s return `''`; capture caps at about 10 s of audio.
+- `stop()` posts the WAV to `/transcribe` in dev or
+  `https://roadview-voice.roadview.workers.dev/transcribe` in release, with a
+  15 s timeout. It maps fetch failures to `Voice search is offline`, HTTP 429
+  to `Too many searches. Wait a minute`, and other non-OK responses to
+  `Voice search failed (<status>)`.
+- **Development**: `vite.config.ts` starts `LocalTranscriber`
+  (`tools/transcribe.ts`) when the dev server listens. It spawns
+  `python3 tools/transcribe.py <HINT>` and feeds it length-prefixed WAVs one at
+  a time. `tools/transcribe.py` needs `python3` with `faster-whisper`; it loads
+  `WhisperModel("base.en", device="cpu", compute_type="int8",
+  cpu_threads=4)`. `POST /transcribe` accepts bodies up to 1,000,000 bytes and
+  replies `{ text }` or an error (`400` malformed, `502` transcription failed).
+  The shared hint in `worker/voice/hint.ts` biases names such as I-5, I-90,
+  SR 520, Snoqualmie Pass, and Stevens Pass.
+- **Release**: `src/speech.ts` points at the separate `worker/voice` Worker
+  (Workers AI `@cf/openai/whisper-large-v3-turbo`, rate limit 10 per 60 s per
+  IP, max 10 s WAV). It is **not deployed yet**, so voice search does not work
+  in a release build today. `app.json` declares the `g2-microphone` permission
+  and whitelists both the camera proxy and `roadview-voice` origins.
+- **Dev canned speech**: in dev with a bridge (simulator or Even app),
+  `?say=<text>` (for example `?say=I-90`) replaces the microphone with
+  `cannedVoice(text)`, which resolves that text after 2.5 s without recording
+  or network, then runs normal matching.
+
+## Display queue (`src/hud/display.ts`)
+
+`Display` is the only writer to the glasses bridge.
+
+- One host call runs at a time; calls never overlap. Start a new drain when the
+  queue is idle; otherwise jobs wait.
+- Priorities: page (`0`), text (`1`), image (`2`). Jobs with higher priority run
+  first; same-priority jobs stay in insertion order.
+- Enqueueing a job with the same key replaces an older pending job with that
+  key. Keys are `page`, each text box name, and each image box name. So only the
+  latest pending text or image for a container is sent.
+- `show(page)` drops every pending job immediately, builds the new container
+  IDs in `images -> text -> capture` order with `zOrderIndex = id - 1`, and
+  enqueues the page job. On page success it sets `imagesReadyAt = now + 100 ms`;
+  image jobs wait until that time before sending so the host has registered the
+  new image containers. The wait rechecks the queue in case a higher-priority
+  job arrived.
+- `show(page)` calls `createStartUpPageContainer` until one succeeds. A
+  `success` result or any later `rebuildPageContainer` success sets `started`.
+  `invalid` also falls through to `rebuildPageContainer` (the host returns it
+  when a page already exists, such as after a WebView reload). Any other create
+  result fails the page job.
+- Text jobs call `textContainerUpgrade` with the container ID/name,
+  `contentOffset: 0`, `contentLength: content.length || 1`, and
+  `content: content || ' '`; a `false` result throws.
+- Image jobs call `updateImageRawData`; the result must pass
+  `ImageRawDataUpdateResult.isSuccess(result)`.
+- Every bridge call uses a 10 s timeout (`Glasses did not respond`). A failed
+  job is logged as `[display] <key>: <message>` and the queue continues with the
+  next job.
+- `text(name, content)` and `image(name, png)` ignore names that are not on the
+  current page.

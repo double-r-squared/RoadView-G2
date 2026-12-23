@@ -1,117 +1,66 @@
-# Even G2 Image Send — What Actually Works
+# Image rendering
 
-## ✅ Correct image format
+How Road View fetches, caches, dithers, and tiles camera images before sending
+them to the G2 SDK. For the SDK `updateImageRawData` call, formats, results, and
+container rules, see `EVEN-HUB.md`.
 
-```typescript
-// canvas.toBlob → arrayBuffer → number[]
-const blob = await new Promise<Blob>((resolve, reject) => {
-  canvas.toBlob(b => b ? resolve(b) : reject(new Error('toBlob null')), 'image/png');
-});
-const imageData = Array.from(new Uint8Array(await blob.arrayBuffer()));
+## Fetch and cache (`src/api.ts`)
 
-await bridge.updateImageRawData(new ImageRawDataUpdate({
-  containerID:   2,
-  containerName: 'bs-heatmap',
-  imageData,       // PNG file bytes as number[]
-}));
-```
+- WSDOT sends no CORS headers, so every request goes through a proxy: the Vite
+  dev server's `/proxy` in development and
+  `https://roadview-proxy.roadview.workers.dev/proxy` in production. Requests
+  use `cache: 'no-store'` and a 20 s timeout; failures report `Request timed
+  out` or `Network unavailable`.
+- `fetchRoads` reads the bulk camera list, drops inactive entries and entries
+  with no `ImageURL`, groups by `RoadName` (fallback `Other`), and sorts roads
+  numerically with `localeCompare(..., 'en', { numeric: true })`. Empty titles
+  become `Camera <id>`. HTTP 400/401 throws `AccessCodeError`; other non-OK
+  responses report `WSDOT returned <status>`.
+- Camera images are decoded with `createImageBitmap` into `Snapshot { image,
+  fetchedAt }`. Decode failures report `Image could not be read`; non-OK image
+  responses report `Image unavailable (<status>)`.
+- Snapshots are cached in memory for **60 seconds** (`IMAGE_TTL_MS = 60_000`)
+  with at most **24** entries (`MAX_CACHED_IMAGES = 24`); oldest entries are
+  evicted from the `Map`. `cachedSnapshot(url)` returns a hit only while fresh.
+- Concurrent requests for the same URL share one in-flight promise. `fresh`
+  skips the cache lookup but still joins an in-flight request for that URL.
+- Nothing image-related is persisted to local storage.
 
-**Why this works:** PNG compresses a 200×100 graphic to ~3–8 KB → only ~5 000–8 000
-numbers in the JSON array, well within the JS→native bridge message limit.
+## Dithering and tiling (`src/hud/images.ts`)
 
----
+`renderTiles(source, grid)` draws the source into one grid-sized canvas with a
+black background, converts it to the display's 16 grey levels, masks 8 px
+rounded corners, then cuts the grid row by row into separate PNG tiles. See
+`EVEN-HUB.md` for the SDK image payload details.
 
-## ❌ Formats that fail and why
+- **Placement (4:3)**: all display grids are 4:3. If the source aspect ratio is
+  within the 0.85-1.18 mismatch band (`(sw/sh)/(dw/dh)`), the image is scaled to
+  cover and cropped slightly; otherwise it is scaled to fit and letterboxed on
+  black. It is never stretched.
+- **Grey conversion**: `grey = round(0.4 R + 0.5 G + 0.1 B)`.
+- **Contrast**: find the 2nd and 98th percentiles; `range = max(32, p98 - p02)`;
+  stretch to 0-255; mix `0.45 * grey + 0.55 * stretched`.
+- **Ordered dithering**: 4x4 Bayer matrix, threshold `(value + 0.5) / 16 - 0.5`,
+  `level = round((mixed + threshold * 17 * 0.6) / 17)`, clamped to 0-15, then
+  multiplied by `GREY_STEP = 17` (16 levels).
+- **Tiles**: the grid is split in row order. `blankTile(w, h)` is a cached fully
+  transparent PNG used to clear old tiles.
+- Tile grids used by the HUD:
 
-| Format | Error | Reason |
-|--------|-------|--------|
-| `canvas.toDataURL('image/png')` as string | `sendFailed` | `data:image/png;base64,…` prefix — SDK can't parse the data URL scheme |
-| Raw RGBA `number[]` (165 888 items) | `imageException` | ~580 KB JSON array overflows the bridge; glasses receive truncated/corrupt data |
-| 8-bit grayscale base64 string | `sendFailed` | Wrong input format — SDK expects PNG file bytes, not raw pixel bytes |
-| 4-bit packed grayscale base64 | `sendFailed` | Pre-packing confuses the SDK; it can't identify the format |
-
----
-
-## Display hardware facts
-
-- **Display format:** 4-bit grayscale (16 shades). The SDK/firmware converts the PNG internally — do NOT pre-convert.
-- **Image container max size:** `width: 200, height: 100` (hard limit from docs).
-- **Canvas size:** 576 × 288 px.
-- **Centered image position:** `xPosition: 188, yPosition: 94` → `(576−200)/2`, `(288−100)/2`.
-
----
-
-## Container setup for image + tap events
-
-```typescript
-// containerID order = draw order (higher = on top)
-{
-  containerTotalNum: 2,
-  textObject: [
-    new TextContainerProperty({
-      containerID: 1, containerName: 'evt',
-      content: ' ', xPosition: 0, yPosition: 0,
-      width: 576, height: 288,
-      isEventCapture: 1, paddingLength: 0,
-    }),
-  ],
-  imageObject: [
-    new ImageContainerProperty({
-      containerID: 2, containerName: 'bs-heatmap',
-      xPosition: 188, yPosition: 94,
-      width: 200, height: 100,
-    }),
-  ],
-}
-```
-
-- **Text container (ID 1)** — invisible full-screen layer; captures all events.
-- **Image container (ID 2)** — drawn on top (higher ID = later in render pass).
-- **Image containers have no `isEventCapture`** — you must use a text or list container behind them.
-
----
-
-## Event types (from `OsEventTypeList`)
-
-| Value | Constant | Delivered via | Meaning |
+| Screen | Grid | Tile size | Total size |
 | --- | --- | --- | --- |
-| 0 | `CLICK_EVENT` | `sysEvent` | Single tap / ring press |
-| 1 | `SCROLL_TOP_EVENT` | `textEvent` | Scroll up |
-| 2 | `SCROLL_BOTTOM_EVENT` | `textEvent` | Scroll down |
-| 3 | `DOUBLE_CLICK_EVENT` | `sysEvent` | Double-tap (may not always fire from hardware) |
-| 8 | `IMU_DATA_REPORT` | `textEvent` | IMU stream (filter this out) |
+| Cameras preview | 1 col x 2 rows | 288x108 | 288x216 |
+| Cameras expanded | 2x2 | 192x144 | 384x288 |
 
-**Important:** Scroll events arrive via `event.textEvent`, but click and double-click arrive via `event.sysEvent`. `CLICK_EVENT = 0` is falsy in JavaScript — the SDK omits it from the serialized JSON, so `sysEvent` will be `{}` for a single click. Default to `CLICK_EVENT` when `eventType` is absent.
+## Refresh and clear behavior
 
-```typescript
-bridge.onEvenHubEvent((event) => {
-  if (event.sysEvent !== undefined) {
-    const t = event.sysEvent['eventType'] ?? 0  // 0 = CLICK_EVENT (omitted from JSON)
-    // handle click or double-click
-  }
-  if (event.textEvent) {
-    // handle scroll events
-  }
-});
-```
-
----
-
-## `createStartUpPageContainer` lifecycle
-
-- Can only be called **once per glasses session**. Returns code `1` (invalid) if called again.
-- On page reload: fall back to `rebuildPageContainer` with the same config.
-- Send image only **after** create/rebuild succeeds.
-
----
-
-## Serial image queue
-
-The glasses cannot handle concurrent image sends. Always queue:
-
-```typescript
-let sendQueue = Promise.resolve();
-function enqueueImageSend(fn: () => Promise<void>) {
-  sendQueue = sendQueue.then(fn).catch(err => log(`send error: ${err}`));
-}
-```
+- Changing camera clears the old tiles immediately with `blankTile` so the
+  previous camera never sits under a new title, then waits 400 ms of scroll
+  settling before loading.
+- Menu Refresh calls `fetchSnapshot(url, true)` and updates the shown snapshot
+  time; the fresh snapshot replaces the cached entry.
+- Errors clear the tiles, log `[hud] <title>: <message>`, and show the error in
+  the `note` (Cameras list) or `side` text (expanded view).
+- The list loading/error text sits over the picture area only while needed; the
+  expanded view shows loading, refreshing, snapshot time, and errors in its text
+  column.

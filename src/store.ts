@@ -1,0 +1,132 @@
+import { AccessCodeError, fetchRoads } from './api'
+import { log } from './debug'
+import { searchCameras } from './search'
+import { errorText, type CameraEntry, type LoadStatus, type Road, type Theme } from './types'
+
+export interface KeyValueStorage {
+  get(key: string): Promise<string>
+  set(key: string, value: string): Promise<unknown>
+}
+
+function parseIDs(raw: string): number[] {
+  try {
+    const value: unknown = JSON.parse(raw)
+    return Array.isArray(value) ? [...new Set(value.filter(Number.isInteger) as number[])] : []
+  } catch {
+    return []
+  }
+}
+
+// App state shared by the phone UI and the glasses HUD.
+export class Store {
+  roads: Road[] = []
+  favoriteIDs: number[] = []
+  accessCode = ''
+  theme: Theme = 'dark'
+  query = '' // search text, shared by the phone and the glasses
+  results: CameraEntry[] = []
+  status: LoadStatus = { kind: 'idle' }
+
+  private storage: KeyValueStorage | null = null
+  private listeners = new Set<() => void>()
+  private byID = new Map<number, CameraEntry>()
+  private loadID = 0
+
+  subscribe(fn: () => void): void {
+    this.listeners.add(fn)
+  }
+
+  private changed(): void {
+    for (const fn of this.listeners) fn()
+  }
+
+  private save(key: string, value: string): void {
+    this.storage?.set(key, value).catch((err) => log(`[store] Save ${key}: ${errorText(err)}`))
+  }
+
+  async restore(storage: KeyValueStorage): Promise<void> {
+    const read = (key: string) => storage.get(key).then((v) => v ?? '', () => '')
+    const [code, favorites, theme] = await Promise.all(
+      ['accessCode', 'favorites', 'theme'].map(read),
+    )
+    this.storage = storage
+    this.accessCode = code
+    this.favoriteIDs = parseIDs(favorites)
+    if (theme === 'light' || theme === 'dark' || theme === 'system') this.theme = theme
+    this.changed()
+  }
+
+  setRoads(roads: Road[]): void {
+    this.roads = roads
+    this.byID = new Map(roads.flatMap((r) => r.cameras).map((c) => [c.cameraID, c]))
+    this.results = searchCameras(roads, this.query)
+    this.status = { kind: 'ready' }
+    this.changed()
+  }
+
+  // Fetches the camera list. A failed refresh keeps the list already loaded.
+  async load(code = this.accessCode): Promise<void> {
+    if (!code) return
+    const id = ++this.loadID
+    this.status = { kind: 'loading' }
+    this.changed()
+    try {
+      const roads = await fetchRoads(code)
+      if (id !== this.loadID) return
+      this.accessCode = code
+      this.save('accessCode', code)
+      this.setRoads(roads)
+    } catch (err) {
+      if (id !== this.loadID) return
+      // Keep a new code when the network failed; drop it when WSDOT refused it.
+      if (!(err instanceof AccessCodeError)) {
+        this.accessCode = code
+        this.save('accessCode', code)
+      }
+      log(`[store] Load failed: ${errorText(err)}`)
+      this.status = { kind: 'error', message: errorText(err) }
+      this.changed()
+    }
+  }
+
+  clearAccessCode(): void {
+    this.loadID++
+    this.accessCode = ''
+    this.save('accessCode', '')
+    this.roads = []
+    this.byID.clear()
+    this.query = ''
+    this.results = []
+    this.status = { kind: 'idle' }
+    this.changed()
+  }
+
+  setQuery(query: string): void {
+    this.query = query
+    this.results = searchCameras(this.roads, query)
+    this.changed()
+  }
+
+  // Favorites in saved order, without cameras WSDOT no longer lists.
+  get favorites(): CameraEntry[] {
+    return this.favoriteIDs.flatMap((id) => this.byID.get(id) ?? [])
+  }
+
+  isFavorite(id: number): boolean {
+    return this.favoriteIDs.includes(id)
+  }
+
+  toggleFavorite(id: number): void {
+    this.favoriteIDs = this.isFavorite(id)
+      ? this.favoriteIDs.filter((x) => x !== id)
+      : [...this.favoriteIDs, id]
+    this.save('favorites', JSON.stringify(this.favoriteIDs))
+    this.changed()
+  }
+
+  setTheme(theme: Theme): void {
+    this.theme = theme
+    this.save('theme', theme)
+    this.changed()
+  }
+}

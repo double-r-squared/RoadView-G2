@@ -1,176 +1,119 @@
 # Road View
 
-A WebView app for the **Even Realities G2** smart glasses that streams live WSDOT highway camera feeds directly to the display.
+A WebView app for the **Even Realities G2** glasses that shows live WSDOT
+highway cameras. The glasses HUD browses folders, cameras, an expanded camera
+view, and voice search; the phone UI manages the access code, settings,
+favorites, previews, and text search.
 
 ## Screenshots
 
-### Main Menu
+| Glasses | Phone |
+| --- | --- |
+| ![Folders on glasses](./screenshots/glasses-roads.png) | ![Roads on phone](./screenshots/phone-roads.png) |
+| ![Cameras on glasses](./screenshots/glasses-cameras.png) | ![Camera on phone](./screenshots/phone-camera.png) |
+| ![Expanded camera on glasses](./screenshots/glasses-expanded.png) | ![Settings on phone](./screenshots/phone-settings.png) |
+| ![Favorites folder on glasses](./screenshots/glasses-favorites.png) | |
 
-Tap to start, then scroll to select Favorites or Browse.
+## Quick start
 
-![Main Menu](./screenshots/main-menu.png)
-
-### Browse Flow
-
-Select a highway from the paginated list, scroll through cameras, and tap to view.
-
-| Highway List | Camera Detail |
-| :---: | :---: |
-| ![Highway List](./screenshots/road-list.png) | ![Camera Detail](./screenshots/road-detail.png) |
-
-### Camera View
-
-Single image (200x100) or full image view (2x2 tiled, 400x200). Scroll to change cameras, tap to refresh.
-
-| Standard View | Full Image View |
-| :---: | :---: |
-| ![Standard View](./screenshots/small-view.png) | ![Full Image View](./screenshots/large-view-1.png) |
-
-![Full Image View — alternate angle](./screenshots/large-view-2.png)
-
->Note: Images taken from simulator, images are easier to see on hardware.
-
-### Favorites / Quad View
-
-Select favorite cameras in the WebView, then view 4 at a time on the glasses. Scroll to page through them.
-
-![Quad View](./screenshots/favorites-view.png)
-
----
-
-## Getting Started
-
-**Prerequisites:** Node.js, the Even Hub CLI, and a WSDOT API access code (free at [wsdot.wa.gov/traffic/api](https://wsdot.wa.gov/traffic/api/)).
+Requires Node.js. For real glasses, get a free WSDOT access code at
+[wsdot.wa.gov/traffic/api](https://wsdot.wa.gov/traffic/api/).
 
 ```bash
 npm install
-
-# Dev mode — hot reload via QR code on the glasses
-npm run dev        # start Vite dev server on 0.0.0.0:5173
-npm run qr         # generate QR code to sideload onto glasses
-
-# Production build
-npm run build      # output to dist/
+npm run dev
 ```
 
-To sideload for dev: open the Even App on your phone, tap the QR scan button, and scan the code printed by `npm run qr`.
+In another terminal, open the simulator with sample data (no access code):
+`npm run sim:demo`.
 
----
+`npm run sim:demo` loads `/?demo=1`, which uses sample roads/cameras and live
+WSDOT snapshot images, and keeps storage in memory. To open dev mode on real
+glasses with `npm run dev` still running, run `npm run qr` (uses your Tailscale
+IP) and scan the code in the Even app.
 
-## Features
+## Phone UI
 
-### Menu
+- **Roads**: theme button (light/dark/system), Settings gear, Add access code,
+  Load/Refresh cameras, Favorites row, road list, and (once cameras load) a
+  search bar filtering roads and cameras (up to 50 camera rows plus a "more"
+  count; query shared with glasses).
+- **Road or Favorites list**: tap a camera row to expand its 4:3 preview and
+  **Show on glasses** button; tap the heart to favorite; refresh the image.
+- **Settings**: save/remove the WSDOT access code, connect glasses and see
+  battery, and open the debug log.
 
-The splash/menu screen uses a shared 3-container layout:
+## Glasses screens and controls
 
-| ID | Role |
+The host menu has four items: **Search** (id 4), **Refresh** (id 1), **Roads**
+(id 2), and **Favorites** (id 3). Refresh is the only refresh control. Scroll
+changes selection or camera; click opens or expands; double-click goes back.
+Holding from any other screen starts voice search; releasing finishes it.
+
+| Screen | Shows | Controls |
+| --- | --- | --- |
+| Folders | Left list: Favorites, then every road. Right preview of the selected folder and a clock. | Scroll selects a folder (wraps). Click opens Cameras for that folder; an empty Favorites folder does not open. Double-click exits with host confirmation. Refresh reloads the road list. |
+| Cameras | Left camera list; right pinned header with title, road, index/count, favorite mark, and a 288x216 live preview in two 288x108 tiles. | Scroll changes camera (wraps; 400 ms settle before loading). Click expands the selected camera. Double-click returns to Folders. Refresh refetches the image. |
+| Cameras (expanded) | The same camera at 384x288 in four 192x144 tiles on the left; text column on the right with road, counter, title, state, and favorite mark. | Scroll changes camera (wraps; 400 ms settle). Click or double-click collapses back to the camera list. Refresh refetches the image. |
+| Search | Centered hint ("Say a road or a place, like \"I-90\" or \"Snoqualmie\""), bordered panel with state text, and footer with an animated rule. | Started from menu Search (tap to finish) or hold from any screen (release to finish). 6 s limit finishes automatically. Double-click cancels to Folders. Failed allows click or hold to try again. |
+
+Favorites is a folder like any other at the top of Folders. Double-click/back comes only from the host `DOUBLE_CLICK_EVENT`.
+
+## Voice search and speech-to-text
+
+Search states: listening (`Listening...`, `listeningRule`, `[Tap to search]`
+or `[Release to search]`), working (`Searching...`, `workingRule`, `[Double-tap
+to cancel]`), and failed (error, static `RULE`, `[Tap to try again]`). Rules
+animate every 100 ms from Autumn G2: the listening band grows and shrinks in
+the center; the working wave crosses left to right. Results open as a camera
+list in the `Search` folder.
+
+`spokenQuery()` cleans speech — strips filler words, fixes `eye` -> `I`,
+`u s` -> `US`, `s r` -> `SR`, converts spoken numbers (`five twenty` -> `520`,
+`four oh five` -> `405`), corrects misheard names by edit distance, and falls
+back to the longest useful single word — then passes it to `searchCameras()`.
+Matching normalizes road forms like `I-90`/`Interstate 90` and requires every
+query word to prefix a road/title word (whole-word matches rank first; mileposts
+excluded). The phone search bar uses `searchCameras()` and `searchRoads()` directly.
+
+Development runs `tools/transcribe.py` locally through Vite `/transcribe`
+(`python3` with `faster-whisper`, `base.en`, CPU); `?say=I-90` in dev returns
+canned speech after 2.5 s without a microphone or network. Release builds post
+to the separate `worker/voice` Worker, which is not deployed yet, so voice
+search does not work in a release build today. `app.json` declares the
+`g2-microphone` permission.
+
+## npm scripts
+
+| Script | Does |
 | --- | --- |
-| 1 | Invisible full-screen event capture |
-| 2 | Logo image |
-| 3 | Visible text (non-event-capture) |
+| `npm run dev` | Start Vite dev server on `0.0.0.0:5173`, with Worker `/proxy` and local `/transcribe`. |
+| `npm run sim` | Run the Even Hub simulator against `http://localhost:5173`. |
+| `npm run sim:demo` | Run the simulator against `http://localhost:5173/?demo=1` (sample data, no access code). |
+| `npm run qr` | Print a sideload QR code for `http://<tailscale-ip>:5173`. |
+| `npm run check` | Type-check with `tsc --noEmit`. |
+| `npm test` | Run Vitest tests. |
+| `npm run build` | Build the single-file Even Hub bundle to `dist/`. |
+| `npm run package` | Run check, tests, build, and pack `road-view.ehpk` with SDK 0.0.16. |
+| `npm run upload` | Upload `road-view.ehpk` to Even Hub. |
 
-On boot the text reads "tap to start". After cameras load, the text updates in-place to a selectable menu — no page rebuild, no image re-send. Scroll toggles between **Quad View** and **Browse**, tap confirms.
+## Release
 
-### Browse
+Bump `version` in `app.json`, then from the repo root:
 
-Select a highway from a paginated list, scroll through its cameras, and tap to view a snapshot.
-
-**Highway List** — SDK list container (`containerTotalNum: 1`, sole container on the page). Paginated with 18 items per page plus Next/Prev navigation labels. Hard SDK limit of 20 items per list.
-
-**Camera Browse** — Text-based view showing highway, camera index, title, and ID. Scroll navigates cameras via `textContainerUpgrade` (no page rebuild). Tap fetches the image. Double-tap goes back.
-
-**Camera View** — Fetched image centered on the 576x288 canvas. Scroll moves between cameras with a 1-second debounce. Tap refreshes (bypasses cache). Double-tap returns to browse.
-
-### Quad View
-
-Displays up to 4 favorite camera images simultaneously in a 2x2 tiled layout. Favorites are selected via checkboxes in the WebView and persisted across sessions via `bridge.setLocalStorage`.
-
-Uses `containerTotalNum: 5` — one event-capture text container plus four 200x100 image containers. Scroll pages through favorites (4 per page). Tap refreshes. Double-tap returns to menu.
-
-### Full Image View
-
-A toggle in the setup card that switches camera view from a single 200x100 image to a 2x2 grid of four tiles covering 400x200. The source image is fetched once and sliced into four sub-canvases, each encoded as PNG independently.
-
-Slower than single view — tiles arrive one by one. Toggling mid-session is handled safely; switching modes triggers a page layout rebuild on the next image load.
-
----
-
-## Navigation Map
-
-```text
-Splash ("tap to start")
-  └─ tap ─→ Menu ("> Quad View" / "Browse")
-              ├─ tap "Browse" ─→ Highway List
-              │                    └─ select ─→ Camera Browse
-              │                                   └─ tap ─→ Camera View
-              │                                   ←── double-tap ──┘
-              │                    ←── double-tap ──┘
-              ├─ tap "Quad View" ─→ Quad View
-              │                    ←── double-tap ──┘
-              ←── double-tap (from any sub-view) ──┘
+```bash
+npx evenhub login
+npm run package
+npm run upload
+npx evenhub promote <version> --to beta
 ```
 
-All backward navigation is double-tap. Forward navigation is single tap or list selection.
+Public release happens in the Even Hub portal.
 
----
+## Docs
 
-## Container Layouts
-
-Each view rebuilds the page with a different container configuration:
-
-| View | Total | ID 1 | ID 2 | ID 3 | ID 4 | ID 5 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Splash / Menu | 3 | Event capture | Logo image | Visible text | — | — |
-| Highway List | 1 | List | — | — | — | — |
-| Camera Browse | 2 | Event capture | Display text | — | — | — |
-| Camera View | 2 | Event capture | Image | — | — | — |
-| Full Image View | 5 | Event capture | Tile TL | Tile TR | Tile BL | Tile BR |
-| Quad View | 5 | Event capture | Tile TL | Tile TR | Tile BL | Tile BR |
-
-Container IDs must be contiguous from 1 and not exceed `containerTotalNum`.
-
----
-
-## Image Pipeline
-
-Camera images from WSDOT are JPEGs. The G2 SDK requires PNG file bytes as `number[]`:
-
-```text
-fetch(imageURL) → blob → objectURL → Image → canvas (200x100) → toBlob('image/png') → arrayBuffer → Array.from(Uint8Array) → bridge.updateImageRawData()
-```
-
-PNG compresses a 200x100 frame to ~3-8 KB. Raw RGBA (165,888 numbers) overflows the bridge.
-
-Images are cached in-memory (`Map<string, number[]>`) keyed by URL. Tap-to-refresh bypasses the cache and updates it with the fresh copy. Tiled images use a separate cache.
-
----
-
-## Dev Mode vs Production
-
-In dev mode, the WebView sandbox blocks all external fetches. The Vite dev server proxies around this:
-
-```text
-/proxy/wsdot  → https://wsdot.wa.gov          (camera list API)
-/proxy/images → https://images.wsdot.wa.gov   (camera images)
-```
-
-`api.ts` switches between proxied and direct URLs based on `import.meta.env.DEV`.
-
----
-
-## Debug Panel
-
-Collapsible log panel at the bottom of the WebView. Key prefixes:
-
-| Prefix | Meaning |
-| --- | --- |
-| `[sysEvent]` | Ring press (click / double-click) |
-| `[textEvent]` | Scroll event |
-| `[listEvent]` | Highway list selection |
-| `[fetch]` | Network request / response |
-| `[cache]` | Image cache hit/miss |
-| `[scroll]` | Debounce timer |
-| `[quad]` | Quad view tile loading |
-| `[fullView]` | Full Image View toggle |
-
-Ring controls: **swipe** = scroll · **press** = tap · **double press** = back.
+- [docs/README.md](./docs/README.md) — documentation index
+- [docs/UI.md](./docs/UI.md) — shared design, glasses containers, search, display queue
+- [docs/EVEN-HUB.md](./docs/EVEN-HUB.md) — SDK 0.0.16 reference and packaging
+- [docs/IMAGE-RENDERING.md](./docs/IMAGE-RENDERING.md) — image pipeline, tiling, cache
+- [docs/ROADMAP.md](./docs/ROADMAP.md) — open work
