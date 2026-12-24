@@ -1,6 +1,6 @@
 {
   "name": "road-view",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "scripts": {
     "dev": "vite",
     "sim": "evenhub-simulator http://localhost:5173",
@@ -8,6 +8,7 @@
     "qr": "evenhub qr --url \"http://$(tailscale ip -4 | head -1):5173\"",
     "check": "tsc --noEmit",
     "test": "vitest run",
+    "wasm": "asc worker/wasm/picture.ts -O3 --noAssert --runtime stub -o worker/src/picture.wasm",
     "build": "vite build --mode evenhub",
     "package": "npm run check && npm test && npm run build && evenhub pack app.json dist --sdk-ver 0.0.16 -o road-view.ehpk",
     "upload": "evenhub upload road-view.ehpk"
@@ -21,6 +22,7 @@
     "@evenrealities/evenhub-cli": "^0.3.1",
     "@evenrealities/evenhub-simulator": "^0.9.5",
     "@types/node": "^20.19.43",
+    "assemblyscript": "^0.28.21",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vite-plugin-singlefile": "^2.3.2",

@@ -19,6 +19,7 @@ import { clearLog, log, logEntries, onLogChange } from './debug'
 import { PREVIEW } from './hud/hud'
 import { renderTiles } from './hud/images'
 import { plural, shortTitle } from './hud/text'
+import { NO_SECOND } from './widget'
 import type { LocationWatcher } from './location'
 import { inWashington, project } from './map/geometry'
 import { RoadMap } from './map/road-map'
@@ -437,7 +438,7 @@ export class PhoneUI {
 
   private settingsView(): HTMLElement[] {
     return [this.header('Settings'), el('main', '',
-      this.accessCard(), this.glassesCard(), this.optionsCard(), this.lookCard(), this.mapCard(), this.logCard())]
+      this.accessCard(), this.glassesCard(), this.optionsCard(), this.widgetCard(), this.lookCard(), this.mapCard(), this.logCard())]
   }
 
   private cardTitle(title: string, dot?: 'good' | 'bad' | 'idle'): HTMLElement {
@@ -525,6 +526,29 @@ export class PhoneUI {
     return el('section', 'card list',
       this.optionRow('carousel', 'Carousel', 'Show the previous and next camera above and below'),
       this.optionRow('icons', 'Group icons', 'Show an icon beside the road or group name'))
+  }
+
+  // Which favorites the Dashboard widget shows.
+  private widgetCard(): HTMLElement {
+    const { store } = this
+    const { favorites } = store
+    const [first, second] = store.widgetShows
+    if (!first) return el('section', 'card', this.cardTitle('Dashboard widget'), el('p', 'dim', 'Add a favorite to show it on your Dashboard.'))
+    const picker = (id: string, label: string, value: number, cameras: CameraEntry[], none: boolean, pick: (id: number) => void) => {
+      const select = el('select', 'input',
+        ...cameras.map((c) => new Option(`${c.road}: ${shortTitle(c.title)}`, String(c.cameraID))),
+        none && new Option('None', String(NO_SECOND))) as HTMLSelectElement
+      select.id = id
+      select.value = String(value)
+      select.addEventListener('change', () => pick(Number(select.value)))
+      return el('label', 'picker', el('span', '', label), select)
+    }
+    return el('section', 'card', this.cardTitle('Dashboard widget'),
+      picker('widget-first', 'Camera', first.cameraID, favorites, false,
+        (id) => store.setWidget({ ...store.widget, first: id })),
+      picker('widget-second', 'Second', second?.cameraID ?? NO_SECOND, favorites.filter((c) => c !== first), true,
+        (id) => store.setWidget({ first: first.cameraID, second: id })),
+      el('p', 'dim', second ? 'Choose None to show one camera with more details.' : 'One camera, with its alert written out.'))
   }
 
   // Sliders for the picture on the glasses. The preview follows the finger; the

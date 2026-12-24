@@ -178,6 +178,12 @@ h2 { display: flex; align-items: center; gap: 8px; }
 :root[data-theme='light'] .slider input { accent-color: var(--text); }
 .look > .row { margin-left: -16px; width: calc(100% + 32px); }
 
+/* 16px keeps iPhones from zooming in on it. */
+.picker { display: flex; align-items: center; gap: 12px; }
+.picker > span { width: 72px; }
+.picker select { width: 0; font-family: inherit; color: var(--text); text-overflow: ellipsis; }
+.picker option { background: var(--surface); color: var(--text); }
+
 /* Road map: names are left out on purpose. */
 .map { position: relative; flex: 1; min-height: 160px; overflow: hidden; border-radius: 6px; background: var(--bg); touch-action: none; }
 .map > svg:first-child { display: block; position: absolute; width: 100%; height: 100%; }

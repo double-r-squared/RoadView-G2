@@ -39,6 +39,9 @@ It runs inside the Even Realities app: the phone manages your cameras, and the
   location is optional and stays on the phone.
 - **Favorites.** Tap the heart on the phone, or tap an open camera on the
   glasses. They become the first folder on the glasses.
+- **Dashboard widget.** One or two favorites of your choice, with traffic,
+  temperature and alerts, without opening the app. Expand it to read the
+  alerts. It updates every 10 minutes while the Even app is running (2.5.0 or newer).
 - **Search.** Find a road or a place from the phone. Voice search on the glasses
   works in development and is off in released builds for now.
 - **Your look.** Light, dark or system theme on the phone. For the glasses:

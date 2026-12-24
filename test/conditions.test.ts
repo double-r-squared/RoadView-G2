@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { conditionsFor, fetchConditions, parseDate, roadNumber, type ConditionData } from '../src/conditions'
+import { conditionsFor, parseDate, roadNumber, type ConditionData } from '../src/conditions'
+import { fetchConditions } from '../src/fetch-conditions'
 import type { CameraEntry } from '../src/types'
 
 const NOW = 1_800_000_000_000

@@ -321,6 +321,7 @@ Attach `menuObject: MenuContainerProperty` to `createStartUpPageContainer` or
   `https://roadview-proxy.roadview.workers.dev/proxy?url=` in production.
   `vite.config.ts` runs the Worker's own handler at `/proxy` in the dev server,
   so dev and production share the same host allowlist and CORS behavior.
+- The same Worker answers the Dashboard widget at `/widget`; see `WIDGET.md`.
 - In dev, `vite.config.ts` also serves `POST /transcribe` by running
   `tools/transcribe.py` locally (needs `python3` with `faster-whisper`,
   `base.en`, CPU). Release builds post to the separate `worker/voice` Worker

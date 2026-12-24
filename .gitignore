@@ -26,3 +26,7 @@ cameras-response.json
 
 # Reference projects
 workingExample/
+
+# Worker: local state and secrets
+.wrangler/
+.dev.vars*

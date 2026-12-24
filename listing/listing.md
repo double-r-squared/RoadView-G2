@@ -13,7 +13,8 @@ See live WSDOT road cameras on your G2 before you drive. Scroll through the
 cameras on any Washington highway, with traffic, temperature, pass conditions
 and alerts beside the picture. Tap to open a camera, and tap again to save it to
 your favorites. On your phone, find cameras on a road map or by search, and tune
-how pictures look on the glasses. Needs a free WSDOT access code.
+how pictures look on the glasses. A Dashboard widget shows one or two favorites at a
+glance. Needs a free WSDOT access code.
 
 **What's new in 1.18.0:**
 New look on the glasses and phone, with traffic, weather and alerts beside each

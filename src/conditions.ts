@@ -1,8 +1,7 @@
 // Traffic flow, weather, mountain pass reports and alerts near a camera, all
-// from the WSDOT Traveler Information API.
-import { getJSON } from './api'
-import { log } from './debug'
-import { errorText, type CameraEntry } from './types'
+// from the WSDOT Traveler Information API. The app and the widget's Worker both
+// use this file, so it only holds rules and addresses.
+import type { CameraEntry } from './types'
 
 interface Location {
   RoadName?: string | null
@@ -70,25 +69,11 @@ export interface Conditions {
 }
 
 const API = 'https://wsdot.wa.gov/Traffic/api'
-const URLS: Record<keyof ConditionData, string> = {
+export const CONDITION_URLS: Record<keyof ConditionData, string> = {
   flow: `${API}/TrafficFlow/TrafficFlowREST.svc/GetTrafficFlowsAsJson`,
   alerts: `${API}/HighwayAlerts/HighwayAlertsREST.svc/GetAlertsAsJson`,
   weather: `${API}/WeatherInformation/WeatherInformationREST.svc/GetCurrentWeatherInformationAsJson`,
   passes: `${API}/MountainPassConditions/MountainPassConditionsREST.svc/GetMountainPassConditionsAsJson`,
-}
-
-// Each source loads on its own. One that fails keeps what it had before.
-export async function fetchConditions(accessCode: string, before: ConditionData | null): Promise<ConditionData> {
-  const data: ConditionData = { flow: [], alerts: [], weather: [], passes: [], ...before }
-  await Promise.all((Object.keys(URLS) as (keyof ConditionData)[]).map(async (key) => {
-    try {
-      data[key] = (await getJSON(URLS[key], accessCode)) as never
-    } catch (err) {
-      log(`[conditions] ${key}: ${errorText(err)}`)
-    }
-  }))
-  log(`[conditions] ${data.flow.length} flow, ${data.alerts.length} alerts, ${data.weather.length} weather, ${data.passes.length} passes`)
-  return data
 }
 
 // ─── Matching ────────────────────────────────────────────────────────────────

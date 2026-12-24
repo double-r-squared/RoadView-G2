@@ -1,8 +1,10 @@
 import { AccessCodeError, fetchRoads } from './api'
-import { conditionsFor, fetchConditions, type ConditionData, type Conditions } from './conditions'
+import { conditionsFor, type ConditionData, type Conditions } from './conditions'
 import { log } from './debug'
+import { fetchConditions } from './fetch-conditions'
 import { searchCameras } from './search'
 import { DEFAULT_LOOK, errorText, type CameraEntry, type GlassesOptions, type LoadStatus, type PictureLook, type Road, type Theme } from './types'
+import { chosenCameras, widgetCameras, type WidgetChoice } from './widget'
 
 export interface KeyValueStorage {
   get(key: string): Promise<string>
@@ -35,6 +37,8 @@ function parseSettings<T extends object>(raw: string, defaults: T): T {
   return settings
 }
 
+const DEFAULT_WIDGET: WidgetChoice = { first: 0, second: 0 }
+
 const CONDITIONS_TTL_MS = 2 * 60_000
 
 // App state shared by the phone UI and the glasses HUD.
@@ -45,6 +49,7 @@ export class Store {
   theme: Theme = 'dark'
   options: GlassesOptions = DEFAULT_OPTIONS // replaced, never changed in place
   look: PictureLook = DEFAULT_LOOK // replaced, never changed in place
+  widget: WidgetChoice = DEFAULT_WIDGET
   showLocation = false // on the phone's road map
   query = '' // search text, shared by the phone and the glasses
   results: CameraEntry[] = []
@@ -56,6 +61,7 @@ export class Store {
   private byID = new Map<number, CameraEntry>()
   private loadID = 0
   private conditionsAt = 0
+  private widgetSaved = ''
 
   subscribe(fn: () => void): void {
     this.listeners.add(fn)
@@ -71,14 +77,15 @@ export class Store {
 
   async restore(storage: KeyValueStorage): Promise<void> {
     const read = (key: string) => storage.get(key).then((v) => v ?? '', () => '')
-    const [code, favorites, theme, options, showLocation, look] = await Promise.all(
-      ['accessCode', 'favorites', 'theme', 'glassesOptions', 'showLocation', 'pictureLook'].map(read),
+    const [code, favorites, theme, options, showLocation, look, widget] = await Promise.all(
+      ['accessCode', 'favorites', 'theme', 'glassesOptions', 'showLocation', 'pictureLook', 'widgetChoice'].map(read),
     )
     this.storage = storage
     this.accessCode = code
     this.favoriteIDs = parseIDs(favorites)
     this.options = parseSettings(options, DEFAULT_OPTIONS)
     this.look = parseSettings(look, DEFAULT_LOOK)
+    this.widget = parseSettings(widget, DEFAULT_WIDGET)
     this.showLocation = showLocation === 'on'
     if (theme === 'light' || theme === 'dark' || theme === 'system') this.theme = theme
     this.changed()
@@ -89,6 +96,7 @@ export class Store {
     this.byID = new Map(roads.flatMap((r) => r.cameras).map((c) => [c.cameraID, c]))
     this.results = searchCameras(roads, this.query)
     this.status = { kind: 'ready' }
+    this.saveWidget()
     this.changed()
   }
 
@@ -172,7 +180,27 @@ export class Store {
       ? this.favoriteIDs.filter((x) => x !== id)
       : [...this.favoriteIDs, id]
     this.save('favorites', JSON.stringify(this.favoriteIDs))
+    this.saveWidget()
     this.changed()
+  }
+
+  get widgetShows(): CameraEntry[] {
+    return chosenCameras(this.favorites, this.widget)
+  }
+
+  setWidget(choice: WidgetChoice): void {
+    this.widget = choice
+    this.save('widgetChoice', JSON.stringify(choice))
+    this.saveWidget()
+    this.changed()
+  }
+
+  // The Dashboard widget runs without the app and reads this instead.
+  private saveWidget(): void {
+    const value = widgetCameras(this.widgetShows)
+    if (value === this.widgetSaved) return
+    this.widgetSaved = value
+    this.save('widgetCameras', value)
   }
 
   setTheme(theme: Theme): void {
