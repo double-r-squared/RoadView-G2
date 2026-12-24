@@ -60,6 +60,10 @@ const IMAGE_SETTLE_MS = 100 // the host needs a moment to register new image con
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
 
+function same(a: number[] | undefined, b: number[]): boolean {
+  return a === b || (a?.length === b.length && a.every((byte, i) => byte === b[i]))
+}
+
 function withTimeout<T>(call: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout>
   const timeout = new Promise<never>((_, reject) => {
@@ -71,13 +75,15 @@ function withTimeout<T>(call: Promise<T>): Promise<T> {
 // The only place that writes to the glasses. The host cannot take overlapping
 // calls, so jobs run one at a time: page changes first, then text, then images.
 // A new page drops everything queued for the old one, and a newer update to a
-// container replaces an older one that has not been sent yet.
+// container replaces an older one that has not been sent yet. A picture that is
+// already on the glasses is not sent again.
 export class Display {
   private jobs: Job[] = []
   private running = false
   private started = false
   private ids = new Map<string, number>()
   private imagesReadyAt = 0
+  private shown = new Map<string, number[]>() // pictures on the current page
 
   constructor(private readonly bridge: BridgeDisplay) {}
 
@@ -132,6 +138,7 @@ export class Display {
       priority: PAGE,
       key: 'page',
       run: async () => {
+        this.shown.clear()
         if (!(await this.sendPage(spec))) throw new Error('Page was rejected')
         this.imagesReadyAt = Date.now() + IMAGE_SETTLE_MS
       },
@@ -164,12 +171,15 @@ export class Display {
       priority: IMAGE,
       key: name,
       run: async () => {
+        if (same(this.shown.get(name), png)) return
+        this.shown.delete(name) // unknown if this fails
         const result = await withTimeout(this.bridge.updateImageRawData(new ImageRawDataUpdate({
           containerID: id,
           containerName: name,
           imageData: png,
         })))
         if (!ImageRawDataUpdateResult.isSuccess(result)) throw new Error(`Image was rejected: ${result}`)
+        this.shown.set(name, png)
       },
     })
   }

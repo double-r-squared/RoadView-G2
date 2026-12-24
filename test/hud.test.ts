@@ -107,6 +107,24 @@ describe('display queue', () => {
     expect(spec.containerTotalNum).toBe(2)
   })
 
+  it('sends a picture again only when it changed or the page is new', async () => {
+    const { calls, display } = setup()
+    display.show(page)
+    display.image('tile-0', [1, 2])
+    await flush()
+    calls.length = 0
+    display.image('tile-0', [1, 2])
+    await flush()
+    expect(calls).toEqual([])
+    display.image('tile-0', [1, 3])
+    await flush()
+    expect(calls).toEqual(['image:tile-0'])
+    display.show(page)
+    display.image('tile-0', [1, 3])
+    await flush()
+    expect(calls).toEqual(['image:tile-0', 'rebuild', 'image:tile-0'])
+  })
+
   it('drops work queued for a page that was replaced', async () => {
     const { calls, display } = setup()
     display.show(page)

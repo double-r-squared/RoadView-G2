@@ -71,10 +71,11 @@ one yellow action color, and pixel icons from even-toolkit under MIT.
 ## Glasses HUD layout
 
 Navigation is **Folders** (Favorites first, then every road) -> **Cameras**
-(list with a live preview) -> the preview, **entered** (the border moves from
-the list to the preview, as in Autumn G2) -> the same camera **expanded** (384x240 image with
+(list with a live preview) -> the same camera **expanded** (384x240 image with
 a text column on the right). Favorites is a folder like any other; an empty
-Favorites folder does not open. **Search** opens from the menu or by holding;
+Favorites folder does not open. While a favorite is expanded that list is kept as
+it was (`keptFavorites`), so a removed camera stays open and can be saved again;
+it leaves the list on the way back. **Search** opens from the menu or by holding;
 its results open as a Cameras list in the `Search` folder.
 
 - Canvas is `576 x 288`, origin top-left.
@@ -85,7 +86,7 @@ its results open as a Cameras list in the `Search` folder.
 - `shortTitle()` strips the `"I-5 at MP 163.7: "` prefix from WSDOT titles when
   a road is already shown.
 - Every page sends `menuObject` with items **Search** (id 4), **Refresh** (id
-  1), **Roads** (id 2), and **Favorites** (id 3).
+  1), and **Favorites** (id 3).
 - `src/hud/display.ts` adds an invisible full-screen capture text container last
   (576x288, `isEventCapture: 1`), and assigns every container a unique
   `zOrderIndex` in this order: images, text, capture. Images therefore draw
@@ -106,10 +107,9 @@ Favorites, every road folder, and Search results use this same camera list.
 | Name | Type | x,y,w,h | Purpose |
 | --- | --- | --- | --- |
 | `header` | text | 0-150,0,h 31 | Folder name, brightness 4, lined up with the names in the list (`LABEL_X`). |
-| `nav` | text | 0,31,150,257 | Camera list, `>` selection, scrolling arrows. Brightness 2; has the border until the preview is entered. |
+| `nav` | text | 0,31,150,257 | Camera list, `>` selection, scrolling arrows. Brightness 2, with the border. |
 | `note` | text | 157,72,288,60 | Loading or error text; empty once the picture is shown. |
 | `side` | text | 447,72,127,144 | Short facts beside the picture, one per line: temperature, traffic per direction, sky, wind, number of alerts. |
-| `focus` | text (border) | 154,69,422,150 | Empty box that outlines the open camera. Only while the preview is entered. |
 | `tile-0` | image | 157,72,288,144 | The open camera: one image of the largest size allowed, so it does not tear. |
 | `above` | image | 157,0,288,66 | Lower end of the previous camera's picture, dimmed, fading to black at the display's edge. |
 | `below` | image | 157,222,288,66 | Upper end of the next camera's picture, fading the same way. |
@@ -129,7 +129,7 @@ Three switches in the phone settings change this screen right away
 | Name | Type | x,y,w,h | Purpose |
 | --- | --- | --- | --- |
 | `temp` | text | 496,0,80,31 | Temperature, right-aligned. |
-| `header` | text | 2,2,494,29 | `<road> · <camera name>` in line with the picture's left edge. Says `Refreshing...` during a refresh. |
+| `header` | text | 2,2,494,29 | `★ <road> · <camera name>` (`☆` when it is not a favorite) in line with the picture's left edge. Says `Refreshing...` during a refresh. |
 | `tile-0` | image | 0,36,192,120 | Top-left tile of the 384x240 image. |
 | `tile-1` | image | 192,36,192,120 | Top-right tile. |
 | `tile-2` | image | 0,156,192,120 | Bottom-left tile. |
@@ -150,10 +150,12 @@ Four WSDOT sources, matched to a camera by road and distance:
 
 - `Store.refreshConditions()` runs when a camera is opened, at most every two
   minutes unless Refresh is used. A source that fails keeps its last data.
-- When an entered or expanded camera has conditions, the glasses scroll the
+- When an expanded camera has conditions, the glasses scroll the
   text themselves and report a scroll only at its top or bottom, which moves to
-  the previous or next camera. Each move builds a new page so the text starts
-  at the top.
+  the previous or next camera. Moving updates the page in place. Only a text too
+  long for its box needs a new page, so the next one starts at the top.
+- A new page clears its pictures, so `select()` in `src/hud/hud.ts` avoids one, and
+  `Display.image()` skips a picture that is already on the glasses.
 - The phone shows the same text under the picture of the open camera.
 
 ### Search
@@ -178,10 +180,10 @@ the current screen. Other events (for example IMU reports) are ignored.
 
 | Screen | Scroll up/down | Click | Double-click | Menu |
 | --- | --- | --- | --- | --- |
-| Folders | Select a folder, wrapping; ignored when no folders are loaded. | Open Cameras for the selected folder if it has cameras (empty Favorites does not open); when the road list is empty, click loads cameras. | Exit with `shutDownPageContainer(1)`. | Refresh reloads roads; Roads returns to Folders; Favorites opens the Favorites folder when non-empty; Search starts listening. |
-| Cameras | Change camera, wrapping (needs 2+ cameras); buffered pictures are sent at once, others after a 400 ms settle; preview pictures are replaced without blanking. | Enter the preview; again: expand the camera. | List: back to Folders. Entered preview: back to the list. | Refresh refetches the image fresh; Roads returns to Folders; Favorites opens the Favorites folder when non-empty; Search starts listening. |
-| Cameras (expanded) | Change camera, wrapping (needs 2+ cameras); old tiles clear, then the image loads after 400 ms settle. | Collapse back to the camera list. | Collapse back to the camera list. | Refresh refetches the image fresh; Roads returns to Folders; Favorites opens the Favorites folder when non-empty; Search starts listening. |
-| Search | Ignored. | Listening (menu-started): finish. Failed: try again. | Cancel to Folders from any search phase. | Search restarts listening; Roads/Favorites switch screens; Refresh reloads roads. |
+| Folders | Select a folder, wrapping; ignored when no folders are loaded. | Open Cameras for the selected folder if it has cameras (empty Favorites does not open); when the road list is empty, click loads cameras. | Exit with `shutDownPageContainer(1)`. | Refresh reloads roads; Favorites opens the Favorites folder when non-empty; Search starts listening. |
+| Cameras | Change camera, wrapping (needs 2+ cameras); buffered pictures are sent at once, others after a 400 ms settle; preview pictures are replaced without blanking. | Expand the camera. | Back to Folders. | Refresh refetches the image fresh; Favorites opens the Favorites folder when non-empty; Search starts listening. |
+| Cameras (expanded) | Change camera, wrapping (needs 2+ cameras); old tiles clear, then the image loads after 400 ms settle. | Add the camera to Favorites or remove it; the star in the header changes in place. | Back to the camera list. | Refresh refetches the image fresh; Favorites opens the Favorites folder when non-empty; Search starts listening. |
+| Search | Ignored. | Listening (menu-started): finish. Failed: try again. | Cancel to Folders from any search phase. | Search restarts listening; Favorites switches screens; Refresh reloads roads. |
 
 Holding (`hold`) on any non-search screen starts Search with `held = true`;
 releasing (`release`) finishes it. On a held search, click is ignored and

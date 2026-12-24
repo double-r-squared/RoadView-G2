@@ -1,4 +1,4 @@
-import { getTextWidth, pxTruncate } from '@evenrealities/pretext'
+import { getTextWidth, measureTextWrap, pxTruncate } from '@evenrealities/pretext'
 
 export const LINE_HEIGHT = 27
 const MARKER = '> '
@@ -15,6 +15,12 @@ const INDENT = spaces(getTextWidth(MARKER))
 
 export function fit(text: string, px: number): string {
   return pxTruncate(text.replace(/\s+/g, ' ').trim(), px)
+}
+
+// Whether the glasses show all of a text without scrolling, with a line to spare
+// in case they wrap it differently.
+export function fitsBox(text: string, width: number, height: number): boolean {
+  return !text || measureTextWrap(text, width).height <= height - LINE_HEIGHT
 }
 
 export function alignRight(text: string, px: number): string {

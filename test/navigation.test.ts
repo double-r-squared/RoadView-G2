@@ -74,7 +74,7 @@ describe('glasses navigation', () => {
     return () => { vi.useRealTimers() }
   })
 
-  it('goes folder, camera list, preview, expanded picture, and back', () => {
+  it('goes folder, camera list, expanded picture, and back', () => {
     expect(display.selected).toBe('Favorites')
     send('down', 'down')
     expect(display.selected).toBe('I-90')
@@ -84,15 +84,10 @@ describe('glasses navigation', () => {
     expect(display.boxes.get('header')).toBe('I-90')
     expect(display.bordered).toEqual(['nav'])
     send('click')
-    expect(display.bordered).toEqual(['focus'])
-    send('down')
-    expect(display.selected).toBe('Cam 5')
-    expect(display.bordered).toEqual(['focus'])
-    send('up', 'click')
     expect(display.images).toEqual(Array(4).fill('192x120'))
-    expect(display.boxes.get('header')).toBe('I-90 · Cam 4')
+    expect(display.boxes.get('header')).toBe('☆ I-90 · Cam 4')
     send('down')
-    expect(display.boxes.get('header')).toBe('I-90 · Cam 5')
+    expect(display.boxes.get('header')).toBe('☆ I-90 · Cam 5')
     send('back')
     expect(display.selected).toBe('Cam 5')
     send('back')
@@ -101,16 +96,43 @@ describe('glasses navigation', () => {
     expect(exit).toHaveBeenCalledOnce()
   })
 
-  it('collapses the expanded picture with a click', () => {
-    send('down', 'click', 'click', 'click', 'click')
-    expect(display.selected).toBe('Cam 1')
-    expect(display.bordered).toEqual(['nav'])
+  it('saves and removes the expanded camera with a click', () => {
+    send('down', 'click', 'down', 'click')
+    const { pages } = display
+    send('click')
+    expect(store.favoriteIDs).toEqual([3, 1, 2])
+    expect(display.boxes.get('header')).toBe('★ I-5 · Cam 2')
+    send('click')
+    expect(store.favoriteIDs).toEqual([3, 1])
+    expect(display.boxes.get('header')).toBe('☆ I-5 · Cam 2')
+    expect(display.pages).toBe(pages)
+    store.toggleFavorite(2) // on the phone
+    expect(display.boxes.get('header')).toBe('★ I-5 · Cam 2')
+    send('back')
+    expect(display.selected).toBe('Cam 2')
   })
 
-  it('leaves the entered preview with a double-tap', () => {
-    send('down', 'click', 'click', 'back')
+  it('keeps a removed favorite open until you go back', () => {
+    send('click', 'click', 'click')
+    expect(store.favoriteIDs).toEqual([1])
+    expect(display.boxes.get('header')).toBe('☆ I-90 · Cam 3')
+    store.setRoads([road('I-5', [1, 2]), road('I-90', [3, 4, 5])])
+    expect(display.boxes.get('header')).toBe('☆ I-90 · Cam 3')
+    send('down')
+    expect(display.boxes.get('header')).toBe('★ I-5 · Cam 1')
+    send('up', 'click')
+    expect(store.favoriteIDs).toEqual([1, 3])
+    send('click', 'back')
     expect(display.selected).toBe('Cam 1')
-    expect(display.bordered).toEqual(['nav'])
+    send('click', 'click', 'back') // the last one
+    expect(display.selected).toBe('Favorites')
+    expect(display.boxes.get('preview')).toContain('None yet')
+  })
+
+  it('opens the real favorites from the menu after removing one', () => {
+    send('click', 'click', 'click')
+    hud.input({ type: 'menu', id: 3 })
+    expect(display.selected).toBe('Cam 1')
   })
 
   it('opens favorites like any folder, in saved order', () => {
@@ -119,7 +141,7 @@ describe('glasses navigation', () => {
     expect(display.boxes.get('header')).toBe('Favorites')
   })
 
-  it('shows conditions, scrolls them once entered, and moves on past the end', () => {
+  it('shows conditions, and all of them once expanded', () => {
     store.setRoads([{ name: 'I-5', cameras: [1, 2, 3].map((id) => (
       { cameraID: id, title: `Cam ${id}`, imageURL: '', road: 'I-5', latitude: id === 3 ? 46 : 47, longitude: -122 })) }])
     send('down', 'click')
@@ -130,24 +152,39 @@ describe('glasses navigation', () => {
       alerts: [{ HeadlineDescription: 'Lane closed. '.repeat(9).trim(), StartRoadwayLocation: place }],
     })
     snapshots.set('', { image: { url: '' }, fetchedAt: 0 })
-    send('click', 'back')
-    display.pages = pages
     expect(display.capture).toBeUndefined()
-    send('click')
-    expect(display.capture).toBeUndefined()
-    send('down')
-    expect(display.selected).toBe('Cam 2')
-    send('down')
+    send('down', 'down')
     expect(display.selected).toBe('Cam 3')
-    expect(display.pages).toBe(pages + 1) // entering; scrolling only updates
-    expect(display.bordered).toEqual(['focus'])
+    expect(display.pages).toBe(pages) // scrolling only updates
     send('up', 'click')
-    expect(display.boxes.get('header')).toBe('I-5 · Cam 2')
+    expect(display.boxes.get('header')).toBe('☆ I-5 · Cam 2')
     expect(display.boxes.get('info')).toMatch(/^NB: Heavy\n\nALERT:\nLane closed/)
     expect(display.capture).toBe('info')
     send('back')
     expect(display.selected).toBe('Cam 2')
     expect(display.capture).toBeUndefined()
+  })
+
+  it('stays on the same page while open, except after text that scrolls', () => {
+    store.setRoads([{ name: 'I-5', cameras: [1, 2, 3].map((id) => (
+      { cameraID: id, title: `Cam ${id}`, imageURL: `${id}`, road: 'I-5', latitude: 44 + id, longitude: -122 })) }])
+    send('down', 'click', 'click')
+    const { pages } = display
+    const at = (Latitude: number) => ({ RoadName: '005', Direction: 'NB', Latitude, Longitude: -122 })
+    store.setConditions({
+      flow: [45, 46].map((lat) => ({ FlowReadingValue: 3, FlowStationLocation: at(lat) })), weather: [], passes: [],
+      alerts: [{ HeadlineDescription: 'Lane closed. '.repeat(30).trim(), StartRoadwayLocation: at(47) }],
+    })
+    expect(display.boxes.get('info')).toBe('NB: Heavy')
+    send('down', 'down')
+    expect(display.boxes.get('info')).toMatch(/^ALERT:/)
+    expect(display.pages).toBe(pages)
+    store.setOption('fade', false)
+    store.toggleFavorite(3)
+    expect(display.pages).toBe(pages)
+    send('down') // the long text may be scrolled down
+    expect(display.boxes.get('info')).toBe('NB: Heavy')
+    expect(display.pages).toBe(pages + 1)
   })
 
   it('keeps the road report for the expanded view', async () => {
@@ -162,7 +199,7 @@ describe('glasses navigation', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(display.boxes.get('side')).toBe('1 alert')
     expect([...display.boxes.values()].join()).not.toContain('Compact')
-    send('click', 'click')
+    send('click')
     expect(display.boxes.get('info')).toBe('Road: Compact snow\n\nALERT:\nTraction tires advised')
     expect(display.capture).toBe('info')
   })
@@ -172,7 +209,7 @@ describe('glasses navigation', () => {
     send('down', 'click')
     await vi.advanceTimersByTimeAsync(0)
     expect(new Set(fetched)).toEqual(new Set(['1', '2', '3', '6']))
-    send('click', 'click') // expanded: ready in this size too, as are its neighbors
+    send('click') // expanded: ready in this size too, as are its neighbors
     expect(display.images).toHaveLength(4)
     expect(display.boxes.get('note')).toBe('')
     send('down')
@@ -197,7 +234,7 @@ describe('glasses navigation', () => {
   })
 
   it('follows the settings while a camera is open', async () => {
-    send('down', 'click', 'down', 'click')
+    send('down', 'click', 'down')
     await vi.advanceTimersByTimeAsync(0)
     expect(display.pictures.icon).toBeUndefined()
     store.setOption('icons', true)
@@ -211,7 +248,7 @@ describe('glasses navigation', () => {
     store.setOption('carousel', false)
     expect(display.images).toEqual(['288x144', '20x20'])
     expect(display.selected).toBe('Cam 2')
-    expect(display.bordered).toEqual(['focus'])
+    expect(display.bordered).toEqual(['nav'])
     send('click')
     expect(display.images).toEqual(Array(4).fill('192x120'))
     const { pages } = display
@@ -266,7 +303,7 @@ describe('glasses navigation', () => {
     silent.input({ type: 'hold' })
     silent.input({ type: 'menu', id: 4 })
     expect(display.selected).toBe('Favorites')
-    expect(show.mock.lastCall![0].menu?.map((item) => item.name)).toEqual(['Refresh', 'Roads', 'Favorites'])
+    expect(show.mock.lastCall![0].menu?.map((item) => item.name)).toEqual(['Refresh', 'Favorites'])
   })
 
   it('searches by voice from the menu and opens the results', async () => {

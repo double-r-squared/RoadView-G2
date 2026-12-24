@@ -8,15 +8,14 @@ import type { Display, ImageBox, Page, TextBox } from './display'
 import { groupIcon, iconSVG, type GroupIcon } from './group-icon'
 import { blankTile, renderIcon, renderTiles, renderWheel, type TileGrid } from './images'
 import type { HudInput } from './input'
-import { alignRight, clock, fit, listeningRule, MARKER_W, navText, plural, RULE, shortTitle, workingRule } from './text'
+import { alignRight, clock, fit, fitsBox, listeningRule, MARKER_W, navText, plural, RULE, shortTitle, workingRule } from './text'
 
 // Folders (Favorites, then every road) -> Cameras (list with a live preview)
-// -> the preview, entered: the border moves to it, as in Autumn G2, and its
-//    text scrolls; past the end comes the next camera
-// -> the same camera expanded under a one-line header.
+// -> the same camera expanded under a one-line header, where a click saves it
+//    to the favorites or removes it.
 // Search (from the menu, or by holding) listens, then opens the results as a
 // camera list. Its panel and animated line follow Autumn G2.
-type CameraView = 'list' | 'preview' | 'expanded'
+type CameraView = 'list' | 'expanded'
 type CameraScreen = { name: 'cameras'; folder: string; index: number; view: CameraView }
 type SearchScreen = { name: 'search'; phase: 'listening' | 'working' | 'failed'; held: boolean; content: string }
 // Every camera fills the same places; anything unknown is left out.
@@ -35,7 +34,6 @@ const HEADING_H = 31 // one line of text above a list or picture
 const MENU_COLOR = 2 // dimmer than the heading
 const NAV_W = 150
 const PANE_X = NAV_W + 4
-const PANE_W = W - PANE_X
 const PANEL_W = 560
 const RULE_W = 540
 const MAX_LISTEN_MS = 6_000
@@ -64,14 +62,16 @@ const ICON: ImageBox = { name: 'icon', x: 0, y: 6, w: 20, h: 20 } // left of the
 const ICON_SIZE = 18
 const TEMP_W = 80
 const SIDE_X = EXPANDED.cols * EXPANDED.width + 4
+const INFO = { x: SIDE_X, y: EXPANDED_Y - PAD, w: W - SIDE_X, h: H - EXPANDED_Y + PAD }
 
 const FAVORITES = 'Favorites'
 const SEARCH = 'Search'
-const MENU = { refresh: 1, roads: 2, favorites: 3, search: 4 }
+const SAVED = '★ '
+const NOT_SAVED = '☆ '
+const MENU = { refresh: 1, favorites: 3, search: 4 }
 const MENU_ITEMS = [
   { id: MENU.search, name: SEARCH },
   { id: MENU.refresh, name: 'Refresh' },
-  { id: MENU.roads, name: 'Roads' },
   { id: MENU.favorites, name: FAVORITES },
 ]
 
@@ -94,6 +94,7 @@ export class Hud {
   private lastFavorites: unknown = null
   private lastResults: unknown = null
   onShow: (cameraID: number | null) => void = () => {} // told what the glasses show
+  private keptFavorites: CameraEntry[] | null = null // see showCameras()
   private openID = 0 // camera on screen, to find it again when the list changes
   private grid: TileGrid | null = null
   private info: CameraInfo = NO_INFO // shown for the open camera
@@ -152,7 +153,6 @@ export class Hud {
   // ─── Input per screen ──────────────────────────────────────────────────────
 
   private onMenu(id: number): void {
-    if (id === MENU.roads) return this.showFolders()
     if (id === MENU.favorites) return this.openFavorites()
     if (id === MENU.search) return this.startSearch(false)
     if (id !== MENU.refresh) return
@@ -179,22 +179,29 @@ export class Hud {
   private onCameras(screen: CameraScreen, type: string): void {
     const { folder, index, view } = screen
     if (type === 'click') {
-      return this.showCameras(folder, index, view === 'list' ? 'preview' : view === 'preview' ? 'expanded' : 'list')
+      return view === 'list' ? this.showCameras(folder, index, 'expanded') : this.store.toggleFavorite(this.openID)
     }
-    if (type === 'back') return view === 'list' ? this.showFolders() : this.showCameras(folder, index)
+    if (type === 'back') return view === 'list' ? this.showFolders() : this.showList(folder, index)
     const cameras = this.cameras(screen.folder)
     if (cameras.length < 2) return
-    screen.index = wrap(screen.index + (type === 'down' ? 1 : -1), cameras.length)
-    this.openID = cameras[screen.index].cameraID
+    this.select(screen, wrap(screen.index + (type === 'down' ? 1 : -1), cameras.length))
+  }
+
+  // Changes the open camera on the page that is already there. A new page would
+  // clear the pictures, so that is only for text that may be scrolled down: the
+  // glasses keep the scroll position of a box.
+  private select(screen: CameraScreen, index: number): void {
+    const { folder, view } = screen
+    screen.index = index
+    this.openID = this.cameras(folder)[index].cameraID
     this.onShow(this.openID)
-    // The glasses keep the scroll position of a box, so that needs a new page.
     const info = this.cameraInfo()
-    if (view === 'expanded' && (info.text || this.info.text)) {
-      return this.showCameras(folder, screen.index, view, true)
+    if (info.text !== this.info.text && !fitsBox(this.info.text, INFO.w - PAD * 2, INFO.h - PAD * 2)) {
+      return this.showCameras(folder, index, view, true)
     }
     this.showInfo(info)
     if (view === 'expanded') this.display.text('header', this.cameraHeader())
-    else this.updateNav(this.cameraLabels(folder), screen.index, NAV_W)
+    else this.updateNav(this.cameraLabels(folder), index, NAV_W)
     this.changeImage()
   }
 
@@ -207,6 +214,7 @@ export class Hud {
 
   private cameras(folder: string): CameraEntry[] {
     if (folder === SEARCH) return this.store.results
+    if (folder === FAVORITES && this.keptFavorites) return this.keptFavorites
     return this.folders().find((f) => f.name === folder)?.cameras ?? []
   }
 
@@ -337,7 +345,20 @@ export class Hud {
 
   // ─── Cameras ───────────────────────────────────────────────────────────────
 
+  // Back from an expanded camera, to its place in the list. One that is no
+  // longer a favorite has left that list, which may now be empty.
+  private showList(folder: string, index: number): void {
+    this.keptFavorites = null
+    const cameras = this.cameras(folder)
+    if (!cameras.length) return this.showFolders()
+    const found = cameras.findIndex((c) => c.cameraID === this.openID)
+    this.showCameras(folder, found >= 0 ? found : Math.min(index, cameras.length - 1))
+  }
+
   private showCameras(folder: string, index: number, view: CameraView = 'list', scrolling = false): void {
+    // While a favorite is expanded the list stays as it was, so a camera that is
+    // removed stays open and another click saves it again.
+    this.keptFavorites = folder === FAVORITES && view === 'expanded' ? this.cameras(FAVORITES) : null
     const row = this.folders().findIndex((f) => f.name === folder)
     if (row >= 0) this.folderIndex = row
     this.openID = this.cameras(folder)[index].cameraID
@@ -347,12 +368,12 @@ export class Hud {
     const note = this.note = this.readyTiles(this.cameras(folder)[index], this.grid!) ? '' : LOADING
     if (view === 'expanded') {
       this.show({
-        capture: info.text ? 'info' : undefined,
+        capture: 'info',
         text: [
           { ...this.headingBox(this.cameraHeader(), W), x: 2, w: W - TEMP_W - 2, y: 2, h: HEADING_H - 2, padding: 0 },
           this.temperatureBox(),
           this.box('note', 0, EXPANDED_Y, SIDE_X - 4, 60, note),
-          this.box('info', SIDE_X, EXPANDED_Y - PAD, W - SIDE_X, H - EXPANDED_Y + PAD, info.text),
+          this.box('info', INFO.x, INFO.y, INFO.w, INFO.h, info.text),
         ],
         images: tileBoxes(EXPANDED, 0, EXPANDED_Y),
       })
@@ -363,12 +384,9 @@ export class Hud {
       this.show({
         text: [
           { ...this.headingBox(fit(folder, NAV_W - LABEL_X - PAD), NAV_W - LABEL_X + 2), x: LABEL_X - 2 },
-          { ...list, y: HEADING_H, h: H - HEADING_H, padding: 5, color: MENU_COLOR, border: view === 'list' },
+          { ...list, y: HEADING_H, h: H - HEADING_H, padding: 5, color: MENU_COLOR, border: true },
           this.box('note', WHEEL_X, WHEEL_Y, PREVIEW.width, 60, this.noteText()),
           { ...this.box('side', sideX, WHEEL_Y, W - sideX - 2, PREVIEW.height, this.sideText()), padding: 1 },
-          ...(view === 'preview'
-            ? [{ ...this.box('focus', PANE_X, WHEEL_Y - 3, PANE_W, PREVIEW.height + 6, ''), border: true }]
-            : []),
         ],
         images: [
           ...tileBoxes(PREVIEW, WHEEL_X, WHEEL_Y),
@@ -405,8 +423,8 @@ export class Hud {
 
   private cameraHeader(): string {
     if (this.screen.name !== 'cameras') return ''
-    const { title, road } = this.cameras(this.screen.folder)[this.screen.index]
-    return fit(`${road} · ${shortTitle(title)}`, W - TEMP_W - PAD)
+    const { cameraID, title, road } = this.cameras(this.screen.folder)[this.screen.index]
+    return fit(`${this.store.isFavorite(cameraID) ? SAVED : NOT_SAVED}${road} · ${shortTitle(title)}`, W - TEMP_W - PAD)
   }
 
   // Fills the template for the open camera. The preview only counts alerts, and
@@ -445,11 +463,7 @@ export class Hud {
 
   // New conditions arrived for the camera on screen.
   private updateInfo(): void {
-    if (this.screen.name !== 'cameras') return
-    const { folder, index, view } = this.screen
-    const info = this.cameraInfo()
-    if (!info.text !== !this.info.text) this.showCameras(folder, index, view)
-    else this.showInfo(info)
+    if (this.screen.name === 'cameras') this.showInfo(this.cameraInfo())
   }
 
   // Loading or an error goes where the picture will be. In the preview the last
@@ -583,6 +597,7 @@ export class Hud {
     this.stopListening()
     this.loadID++
     this.screen = screen
+    if (screen.name !== 'cameras') this.keptFavorites = null
     this.grid = grid
     this.onShow(screen.name === 'cameras' ? this.openID : null)
   }
@@ -639,9 +654,10 @@ export class Hud {
     const conditionsChanged = this.store.conditionData !== this.lastConditions
     this.lastConditions = this.store.conditionData
     const { options } = this.store
-    const optionsChanged = options !== this.lastOptions
     const lookChanged = this.store.look !== this.lastLook
-    if (lookChanged || options.fade !== this.lastOptions.fade) this.ready = new WeakMap()
+    const pictureChanged = lookChanged || options.fade !== this.lastOptions.fade
+    const boxesChanged = options.carousel !== this.lastOptions.carousel || options.icons !== this.lastOptions.icons
+    if (pictureChanged) this.ready = new WeakMap()
     this.lastOptions = options
     this.lastLook = this.store.look
     const { screen } = this
@@ -651,7 +667,11 @@ export class Hud {
       return this.updateFolders()
     }
     if (screen.name === 'search') return
-    if (roadsChanged || (resultsChanged && screen.folder === SEARCH) || (favoritesChanged && screen.folder === FAVORITES)) {
+    if (roadsChanged && this.keptFavorites) {
+      const byID = new Map(roads.flatMap((r) => r.cameras).map((c) => [c.cameraID, c]))
+      this.keptFavorites = this.keptFavorites.flatMap((c) => byID.get(c.cameraID) ?? [])
+    }
+    if (roadsChanged || (resultsChanged && screen.folder === SEARCH) || (favoritesChanged && screen.folder === FAVORITES && screen.view === 'list')) {
       // Stay on the open camera, or the nearest one if it left the list.
       const cameras = this.cameras(screen.folder)
       if (!cameras.length) {
@@ -660,10 +680,13 @@ export class Hud {
       }
       const found = cameras.findIndex((c) => c.cameraID === this.openID)
       const index = found >= 0 ? found : screen.folder === SEARCH ? 0 : Math.min(screen.index, cameras.length - 1)
-      return this.showCameras(screen.folder, index, screen.view)
+      // A single camera has no neighbors, so theirs have to go.
+      if (screen.view === 'list' && cameras.length < 2) return this.showCameras(screen.folder, index)
+      return this.select(screen, index)
     }
-    if (optionsChanged && screen.view !== 'expanded') return this.showCameras(screen.folder, screen.index, screen.view)
-    if (lookChanged) this.loadImage() // sent over the old one
+    if (favoritesChanged && screen.view === 'expanded') this.display.text('header', this.cameraHeader())
+    if (boxesChanged && screen.view !== 'expanded') return this.showCameras(screen.folder, screen.index, screen.view)
+    if (pictureChanged) this.loadImage() // sent over the old one
     if (conditionsChanged) this.updateInfo()
   }
 }

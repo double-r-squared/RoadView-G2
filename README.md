@@ -33,8 +33,8 @@ It runs inside the Even Realities app: the phone manages your cameras, and the
 - **Road maps.** Open a road on the phone to see its cameras where they really
   are. Tap one to see its picture, save it, or put it on the glasses. Your own
   location is optional and stays on the phone.
-- **Favorites.** Tap the heart on the phone; they become the first folder on the
-  glasses.
+- **Favorites.** Tap the heart on the phone, or tap an open camera on the
+  glasses. They become the first folder on the glasses.
 - **Search.** Find a road or a place from the phone. Voice search on the glasses
   works in development and is off in released builds for now.
 - **Your look.** Light, dark or system theme on the phone. For the glasses:
@@ -65,11 +65,11 @@ Scroll to move, tap to go deeper, double-tap to go back.
 | Screen | What you see | Tap |
 | --- | --- | --- |
 | **Folders** | Favorites, then every road, with a summary on the right | Opens the folder |
-| **Cameras** | The camera list, the carousel, and conditions beside the picture | Enters the preview, then expands it |
-| **Expanded** | A 384 × 240 picture with all conditions as text | Returns to the list |
+| **Cameras** | The camera list, the carousel, and conditions beside the picture | Opens the camera |
+| **Expanded** | A 384 × 240 picture with all conditions as text; ★ marks a favorite | Saves it to Favorites, or removes it |
 
 When the expanded text is longer than the screen, scrolling moves through it
-first and then on to the next camera. The menu has **Refresh**, **Roads** and
+first and then on to the next camera. The menu has **Refresh** and
 **Favorites**.
 
 ## On the phone
