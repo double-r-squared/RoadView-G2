@@ -24,3 +24,5 @@ glasses, and adjust the picture. Your access code and favorites carry over.
 simulator. Pictures are real; the traffic and alerts are saved samples.
 
 **Privacy:** upload `privacy-policy.pdf`.
+
+**Contact:** email only. Leave the address and phone number empty.
