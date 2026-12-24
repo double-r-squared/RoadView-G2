@@ -244,7 +244,8 @@ Important parsing details:
   back, scroll top/bottom are up/down, `LONG_PRESS_EVENT` is hold,
   `LONG_PRESS_RELEASE_EVENT` is release, foreground exit is background, and
   foreground enter redraws the current screen. Other event types, such as IMU
-  reports, are ignored. Hold starts voice search; release finishes it.
+  reports, are ignored. Hold starts voice search and
+  release finishes it, except on an expanded camera, where hold is for the widget.
 - IMU reports arrive as `sysEvent` with `eventType = IMU_DATA_REPORT` and
   `imuData: { x, y, z }`. Road View ignores `IMU_DATA_REPORT` if it appears in
   either event.

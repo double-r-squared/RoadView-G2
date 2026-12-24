@@ -6,6 +6,7 @@ import searchIcon from './assets/icons/guide-search.svg?raw'
 import nextIcon from './assets/icons/guide-chevron-small-drill-in.svg?raw'
 import copyIcon from './assets/icons/edit-copy.svg?raw'
 import closeIcon from './assets/icons/edit-cross.svg?raw'
+import pinIcon from './assets/icons/edit-pin.svg?raw'
 import refreshIcon from './assets/icons/edit-restore.svg?raw'
 import gearIcon from './assets/icons/menu-gear.svg?raw'
 import infoIcon from './assets/icons/status-info.svg?raw'
@@ -302,6 +303,16 @@ export class PhoneUI {
     return heart
   }
 
+  // Puts a camera on the Dashboard widget. The last one there cannot be taken off.
+  private pin(camera: CameraEntry): HTMLButtonElement {
+    const { store } = this
+    const on = store.onWidget(camera.cameraID)
+    const pin = iconButton(pinIcon, on ? 'Remove from widget' : 'Show on widget',
+      () => void store.toggleWidget(camera.cameraID), on ? 'on' : '')
+    pin.setAttribute('aria-pressed', String(on))
+    return pin
+  }
+
   private cameraRow(camera: CameraEntry): HTMLElement {
     const open = this.openCamera === camera.cameraID
     const toggle = button('row', () => {
@@ -312,7 +323,7 @@ export class PhoneUI {
       el('span', 'title', camera.title),
       el('span', 'dim', camera.road)))
     toggle.setAttribute('aria-expanded', String(open))
-    return el('div', 'camera', el('div', 'camera-head', toggle, this.heart(camera)), open && this.cameraDetail(camera))
+    return el('div', 'camera', el('div', 'camera-head', toggle, this.pin(camera), this.heart(camera)), open && this.cameraDetail(camera))
   }
 
   // ─── Road map ──────────────────────────────────────────────────────────────
@@ -351,7 +362,7 @@ export class PhoneUI {
     return [
       this.header(road.name, String(cameras.length)),
       el('main', '', this.map.element, el('section', 'card camera road-camera',
-        el('div', 'camera-head', el('p', 'title', shortTitle(camera.title)), show, this.heart(camera)),
+        el('div', 'camera-head', el('p', 'title', shortTitle(camera.title)), show, this.pin(camera), this.heart(camera)),
         el('div', 'picture-row',
           arrow('Previous camera', -1, 'previous'), this.picture, arrow('Next camera', 1, 'next')))),
     ]
@@ -547,7 +558,7 @@ export class PhoneUI {
     const { store } = this
     const { favorites } = store
     const [first, second] = store.widgetShows
-    if (!first) return el('section', 'card', this.cardTitle('Dashboard widget'), el('p', 'dim', 'Add a favorite to show it on your Dashboard.'))
+    if (!first) return el('section', 'card', this.cardTitle('Dashboard widget'), el('p', 'dim', 'Tap the pin next to a camera to show it on your Dashboard.'))
     const picker = (id: string, label: string, value: number, cameras: CameraEntry[], none: boolean, pick: (id: number) => void) => {
       const select = el('select', 'input',
         ...cameras.map((c) => new Option(`${c.road}: ${shortTitle(c.title)}`, String(c.cameraID))),
@@ -562,7 +573,7 @@ export class PhoneUI {
         (id) => store.setWidget({ ...store.widget, first: id })),
       picker('widget-second', 'Second', second?.cameraID ?? NO_SECOND, favorites.filter((c) => c !== first), true,
         (id) => store.setWidget({ first: first.cameraID, second: id })),
-      el('p', 'dim', second ? 'Choose None to show one camera with more details.' : 'One camera, with its alert written out.'))
+      el('p', 'dim', second ? 'You can also tap the pin next to a camera. Choose None to show one camera with more details.' : 'One camera, with its alert written out. Tap the pin next to another to add it.'))
   }
 
   // Sliders for the picture on the glasses. The preview follows the finger; the

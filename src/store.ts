@@ -4,7 +4,7 @@ import { log } from './debug'
 import { fetchConditions } from './fetch-conditions'
 import { searchCameras } from './search'
 import { DEFAULT_LOOK, errorText, type CameraEntry, type GlassesOptions, type LoadStatus, type PictureLook, type Road, type Theme } from './types'
-import { chosenCameras, widgetCameras, type WidgetChoice } from './widget'
+import { NO_SECOND, WIDGET_CAMERAS, chosenCameras, widgetCameras, type WidgetChoice } from './widget'
 
 export interface KeyValueStorage {
   get(key: string): Promise<string>
@@ -193,6 +193,27 @@ export class Store {
     this.save('widgetChoice', JSON.stringify(choice))
     this.saveWidget()
     this.changed()
+  }
+
+  onWidget(id: number): boolean {
+    return this.widgetShows.some((c) => c.cameraID === id)
+  }
+
+  // Puts a camera on the widget, or takes it off. The widget shows favorites, so
+  // a new one is saved as well. With two already there, the older one gives way
+  // and is returned. The last one stays: null.
+  toggleWidget(id: number): { added: boolean; replaced?: CameraEntry } | null {
+    const shown = this.widgetShows
+    const added = !this.onWidget(id)
+    if (!added && shown.length < 2) return null
+    const kept = shown.filter((c) => c.cameraID !== id).slice(-(WIDGET_CAMERAS - 1)).map((c) => c.cameraID)
+    if (added) kept.push(id)
+    if (added && !this.isFavorite(id)) {
+      this.favoriteIDs = [...this.favoriteIDs, id]
+      this.save('favorites', JSON.stringify(this.favoriteIDs))
+    }
+    this.setWidget({ first: kept[0], second: kept[1] ?? NO_SECOND })
+    return { added, replaced: added && shown.length === WIDGET_CAMERAS ? shown[0] : undefined }
   }
 
   // The Dashboard widget runs without the app and reads this instead.

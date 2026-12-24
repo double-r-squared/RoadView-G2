@@ -124,6 +124,30 @@ describe('glasses navigation', () => {
     expect(display.selected).toBe('Cam 2')
   })
 
+  it('puts the open camera on the widget with a hold', async () => {
+    const header = () => display.boxes.get('header')
+    send('down', 'click', 'down', 'click')
+    await vi.advanceTimersByTimeAsync(0)
+    const { pages } = display
+    hud.input({ type: 'hold' })
+    hud.input({ type: 'release' })
+    expect(voice.start).not.toHaveBeenCalled()
+    expect(store.widgetShows.map((c) => c.cameraID)).toEqual([1, 2])
+    expect(header()).toBe('On widget, replaces Cam 3')
+    await vi.advanceTimersByTimeAsync(2_500)
+    expect(header()).toBe('★ I-5 · Cam 2') // saved as well
+    hud.input({ type: 'hold' })
+    expect(header()).toBe('Removed from widget')
+    send('up') // the next camera's name shows at once
+    expect(header()).toBe('★ I-5 · Cam 1')
+    hud.input({ type: 'hold' })
+    expect(header()).toBe('The widget needs one camera')
+    expect(display.pages).toBe(pages)
+    send('back')
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(header()).toBe('I-5')
+  })
+
   it('keeps a removed favorite open until you go back', () => {
     send('click', 'click', 'click')
     expect(store.favoriteIDs).toEqual([1])

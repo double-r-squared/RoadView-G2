@@ -188,7 +188,12 @@ the current screen. Other events (for example IMU reports) are ignored.
 | Cameras (expanded) | Change camera, wrapping (needs 2+ cameras); a ready picture shows at once; otherwise the old one stays until the new one loads, 250 ms after scrolling stops. | Add the camera to Favorites or remove it; the star in the header changes in place. | Back to the camera list. | Refresh refetches the image fresh; Favorites opens the Favorites folder when non-empty; Search starts listening. |
 | Search | Ignored. | Listening (menu-started): finish. Failed: try again. | Cancel to Folders from any search phase. | Search restarts listening; Favorites switches screens; Refresh reloads roads. |
 
-Holding (`hold`) on any non-search screen starts Search with `held = true`;
+Holding (`hold`) an expanded camera puts it on the Dashboard widget or takes it off
+(`Store.toggleWidget()`); the header says what happened for 2.5 s. On the phone the
+pin beside the heart does the same. A camera that is not a favorite becomes one, a
+third camera replaces the older of the two, and the last one stays.
+
+Holding on any other non-search screen starts Search with `held = true`;
 releasing (`release`) finishes it. On a held search, click is ignored and
 release finishes; hold on a failed Search retries in held mode. Leaving the
 foreground while on Search returns to Folders. Search has a 6 s listening limit

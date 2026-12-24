@@ -209,6 +209,24 @@ describe('widget', () => {
     expect(names()).toBe('2,1')
   })
 
+  it('puts a camera on the widget with one tap', async () => {
+    const store = new Store()
+    store.setRoads([{ name: 'I-5', cameras: [1, 2, 3, 4].map((id) => camera(id)) }])
+    const shown = () => store.widgetShows.map((c) => c.cameraID)
+    expect(store.toggleWidget(1)).toEqual({ added: true, replaced: undefined })
+    expect(store.favoriteIDs).toEqual([1]) // saved as well
+    expect(store.toggleWidget(1)).toBeNull() // the only one stays
+    store.toggleWidget(2)
+    expect(shown()).toEqual([1, 2])
+    expect(store.toggleWidget(3)?.replaced?.cameraID).toBe(1) // the older one gives way
+    expect(shown()).toEqual([2, 3])
+    expect(store.toggleWidget(2)).toEqual({ added: false, replaced: undefined })
+    expect(shown()).toEqual([3])
+    store.toggleFavorite(4)
+    expect(shown()).toEqual([3])
+    expect(store.favoriteIDs).toEqual([1, 2, 3, 4])
+  })
+
   it('binds every field of the answer in the widget files', async () => {
     const read = (name: string) => JSON.parse(readFileSync(`public/widget/${name}.json`, 'utf8'))
     const [manifest, layout] = [read('manifest'), read('layout')]

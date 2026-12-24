@@ -43,6 +43,7 @@ const MAX_TEXT = 1_000 // limit for a new text box
 const SETTLE_MS = 400 // wait for scrolling to stop before getting a folder ready
 const LOAD_SETTLE_MS = 250 // the same before loading an image that is not ready
 const LOADING = 'Loading...'
+const NOTICE_MS = 2_500
 // Neighbors whose pictures are made ready in advance, by distance in the
 // direction of scrolling. The wheel shows both sides, so those go first there.
 const BUFFER = { wheel: [1, -1, 2, 3], expanded: [1, 2, 3, -1] }
@@ -160,6 +161,8 @@ export class Hud {
   private lastLook!: PictureLook
   private lastConditions: unknown = null
   private note = '' // text over the picture
+  private notice = '' // for a moment in place of the open camera's name
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined
   private direction = 1 // last scroll: 1 down, -1 up
   // Pictures ready to send, kept as long as their snapshot is.
   private ready = new WeakMap<Snapshot, Map<PictureSize, number[][]>>()
@@ -206,7 +209,10 @@ export class Hud {
       return
     }
     if (this.screen.name === 'search') return this.onSearch(this.screen, input.type)
-    if (input.type === 'hold') return this.startSearch(true)
+    if (input.type === 'hold') {
+      if (this.screen.name === 'cameras' && this.screen.view === 'expanded') return this.toggleWidget()
+      return this.startSearch(true)
+    }
     if (input.type === 'release') return
     if (this.screen.name === 'folders') this.onFolders(input.type)
     else this.onCameras(this.screen, input.type)
@@ -250,12 +256,27 @@ export class Hud {
     this.select(screen, wrap(screen.index + this.direction, cameras.length))
   }
 
+  // Puts the open camera on the Dashboard widget or takes it off, and says so.
+  private toggleWidget(): void {
+    const result = this.store.toggleWidget(this.openID)
+    this.notice = !result ? 'The widget needs one camera'
+      : !result.added ? 'Removed from widget'
+        : result.replaced ? `On widget, replaces ${shortTitle(result.replaced.title)}` : 'Added to widget'
+    this.display.text('header', this.cameraHeader())
+    clearTimeout(this.noticeTimer)
+    this.noticeTimer = setTimeout(() => {
+      this.notice = ''
+      if (this.screen.name === 'cameras' && this.screen.view === 'expanded') this.display.text('header', this.cameraHeader())
+    }, NOTICE_MS)
+  }
+
   // Changes the open camera on the page that is already there. A new page would
   // clear the pictures, so that is only for text that may be scrolled down: the
   // glasses keep the scroll position of a box.
   private select(screen: CameraScreen, index: number): void {
     const { folder, view } = screen
     screen.index = index
+    this.notice = ''
     this.openID = this.cameras(folder)[index].cameraID
     this.onShow(this.openID)
     const info = this.cameraInfo()
@@ -529,6 +550,7 @@ export class Hud {
 
   private cameraHeader(): string {
     if (this.screen.name !== 'cameras') return ''
+    if (this.notice) return fit(this.notice, W - TEMP_W - PAD)
     const { cameraID, title, road } = this.cameras(this.screen.folder)[this.screen.index]
     return fit(`${this.store.isFavorite(cameraID) ? SAVED : NOT_SAVED}${road} · ${shortTitle(title)}`, W - TEMP_W - PAD)
   }
@@ -756,6 +778,7 @@ export class Hud {
     clearTimeout(this.settleTimer)
     this.stopListening()
     this.loadID++
+    this.notice = ''
     this.screen = screen
     if (screen.name !== 'cameras') this.keptFavorites = null
     this.size = size
