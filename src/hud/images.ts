@@ -7,6 +7,7 @@ export interface TileGrid {
   rows: number
   width: number
   height: number
+  strip?: number // preview only: height of the previous and next camera's part
 }
 
 const BAYER = [

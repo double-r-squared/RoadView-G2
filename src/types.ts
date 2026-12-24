@@ -38,5 +38,7 @@ export const DEFAULT_LOOK: PictureLook = { contrast: 50, brightness: 50, sharpne
 export interface GlassesOptions {
   carousel: boolean // previous and next camera above and below the open one
   icons: boolean // icon beside the group name
-  size: number // of the expanded picture, 25 to 100 percent; less is faster to send
+  // Picture sizes, 25 to 100 percent; less is faster to send.
+  preview: number // in the list, with the previous and next one
+  size: number // expanded
 }

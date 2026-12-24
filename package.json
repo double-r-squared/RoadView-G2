@@ -1,6 +1,6 @@
 {
   "name": "road-view",
-  "version": "1.19.5",
+  "version": "1.19.6",
   "scripts": {
     "dev": "vite",
     "sim": "evenhub-simulator http://localhost:5173",

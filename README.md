@@ -46,7 +46,7 @@ It runs inside the Even Realities app: the phone manages your cameras, and the
   works in development and is off in released builds for now.
 - **Your look.** Light, dark or system theme on the phone. For the glasses:
   switches for the carousel and group icons, contrast, brightness and sharpness
-  with a live preview, and the size of an opened picture.
+  with a live preview, and the size of the pictures.
 
 ## Screenshots
 

@@ -272,6 +272,14 @@ describe('glasses navigation', () => {
     expect(display.images).toEqual(['288x144', '288x66', '288x66', '20x20'])
     expect(display.pictures.icon).toEqual([9])
     expect(display.pictures.above[0]).toBe(2)
+    for (const [preview, images] of [[50, ['144x72', '144x33', '144x33']], [25, ['72x36', '72x20', '72x20']], [100, ['288x144', '288x66', '288x66']]] as const) {
+      display.pictures = {}
+      store.setOption('preview', preview)
+      expect(display.images).toEqual([...images, '20x20'])
+      await vi.advanceTimersByTimeAsync(0)
+      expect(Object.keys(display.pictures).sort()).toEqual(['above', 'below', 'icon', 'tile-0'])
+      expect(display.boxes.get('side')).toBe('')
+    }
     store.setLook({ ...store.look, sharpness: 40 })
     await vi.advanceTimersByTimeAsync(0)
     expect(display.pictures.above).toEqual([7])

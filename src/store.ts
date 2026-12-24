@@ -20,7 +20,7 @@ function parseIDs(raw: string): number[] {
   }
 }
 
-const DEFAULT_OPTIONS: GlassesOptions = { carousel: true, icons: false, size: 100 }
+const DEFAULT_OPTIONS: GlassesOptions = { carousel: true, icons: false, preview: 100, size: 100 }
 
 // Saved settings over the defaults, leaving out anything of the wrong type.
 function parseSettings<T extends object>(raw: string, defaults: T): T {

@@ -55,6 +55,7 @@ rounded corners, then cuts the grid row by row into separate PNG tiles. See
 | --- | --- | --- | --- |
 | Cameras preview, open camera | 1 image | 288x144 | 288x144 |
 | Cameras preview, previous and next | 2 images | 288x66 | 288x66 each, from 45% brightness beside the open camera to black at the display's edge (`renderWheel()`) |
+| Preview slider below 100% | 3 images | 72x36 and 72x20 at 25% | all three shrink together, centered |
 | Cameras expanded | 2x2 | 192x120 | 384x240 |
 | Cameras expanded, Full view slider at 65 to 95% | 2x2 | 120x75 to 176x110 | 240x150 to 352x220 |
 | Cameras expanded, Full view slider at 25 to 60% | 1 image | 96x60 to 224x140 | the same |

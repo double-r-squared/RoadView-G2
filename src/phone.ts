@@ -573,15 +573,19 @@ export class PhoneUI {
       input.addEventListener('change', () => store.setLook({ ...draft }))
       return el('label', 'slider', el('span', '', label), input, value)
     }
-    const size = el('input', '') as HTMLInputElement
-    Object.assign(size, { type: 'range', id: 'full-view-size', min: '25', max: '100', step: '5' })
-    size.value = String(store.options.size)
-    const percent = el('span', 'dim', `${size.value}%`)
-    size.addEventListener('input', () => { percent.textContent = `${size.value}%` })
-    size.addEventListener('change', () => store.setOption('size', Number(size.value)))
-    const changed = store.options.size !== 100 || (Object.keys(DEFAULT_LOOK) as (keyof PictureLook)[]).some((key) => store.look[key] !== DEFAULT_LOOK[key])
+    const sizeSlider = (key: 'preview' | 'size', label: string) => {
+      const input = el('input', '') as HTMLInputElement
+      Object.assign(input, { type: 'range', id: `picture-${key}`, min: '25', max: '100', step: '5' })
+      input.value = String(store.options[key])
+      const percent = el('span', 'dim', `${input.value}%`)
+      input.addEventListener('input', () => { percent.textContent = `${input.value}%` })
+      input.addEventListener('change', () => store.setOption(key, Number(input.value)))
+      return el('label', 'slider', el('span', '', label), input, percent)
+    }
+    const changed = store.options.preview !== 100 || store.options.size !== 100 || (Object.keys(DEFAULT_LOOK) as (keyof PictureLook)[]).some((key) => store.look[key] !== DEFAULT_LOOK[key])
     const reset = button('button muted', () => {
       store.setLook(DEFAULT_LOOK)
+      store.setOption('preview', 100)
       store.setOption('size', 100)
     }, 'Reset')
     reset.disabled = !changed
@@ -589,8 +593,8 @@ export class PhoneUI {
     return el('section', 'card look',
       this.cardTitle('Picture on glasses'), this.lookPreview,
       slider('contrast', 'Contrast'), slider('brightness', 'Brightness'), slider('sharpness', 'Sharpness'),
-      el('label', 'slider', el('span', '', 'Full view'), size, percent),
-      el('p', 'dim', 'Full view sets the size of an opened picture. Smaller ones are quicker to send.'),
+      sizeSlider('preview', 'Preview'), sizeSlider('size', 'Full view'),
+      el('p', 'dim', 'Preview and Full view are picture sizes. Smaller ones are quicker to send. Preview includes the carousel.'),
       reset)
   }
 
