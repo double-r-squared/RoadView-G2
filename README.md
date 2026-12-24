@@ -46,7 +46,7 @@ It runs inside the Even Realities app: the phone manages your cameras, and the
 - **Search.** Find a road or a place from the phone. Voice search on the glasses
   works in development and is off in released builds for now.
 - **Your look.** Light, dark or system theme on the phone. For the glasses:
-  switches for the carousel, group icons and nearby roads, contrast, brightness and sharpness
+  switches for the carousel, camera names, group icons and nearby roads, contrast, brightness and sharpness
   with a live preview, and the size of the pictures.
 
 ## Screenshots
@@ -90,7 +90,7 @@ Scroll to move, tap to go deeper, double-tap to go back.
 | --- | --- | --- |
 | **Folders** | Favorites, then every road, with its map on the right | Opens the folder |
 | **Cameras** | The camera list, the carousel, and conditions beside the picture | Opens the camera |
-| **Open camera** | A 384 × 240 picture with all conditions as text; ★ marks a favorite | Saves it to Favorites, or removes it |
+| **Open camera** | A 384 × 240 picture with all conditions as text; ★ at the top right marks a favorite | Saves it to Favorites, or removes it |
 
 When the expanded text is longer than the screen, scrolling moves through it
 first and then on to the next camera. The menu has **Refresh** and

@@ -83,8 +83,8 @@ its results open as a Cameras list in the `Search` folder.
 - Canvas is `576 x 288`, origin top-left.
 - Borders use `borderColor` 4 (scale 0-15), dimmer than headings.
 - Menu/nav columns are text boxes filled by `navText()` in `src/hud/text.ts`:
-  `> ` marks the selected row, up/down arrows show when the list exceeds 7
-  rows, and labels are truncated by pixel width using `@evenrealities/pretext`.
+  `> ` marks the selected row, up/down arrows show when there is more in that direction,
+  each in place of one row (10 rows for folders, 9 for cameras), and labels are truncated by pixel width using `@evenrealities/pretext`.
 - `shortTitle()` strips the `"I-5 at MP 163.7: "` prefix from WSDOT titles when
   a road is already shown.
 - Every page sends `menuObject` with items **Search** (id 4), **Refresh** (id
@@ -113,20 +113,23 @@ Favorites, every road folder, and Search results use this same camera list.
 
 | Name | Type | x,y,w,h | Purpose |
 | --- | --- | --- | --- |
-| `header` | text | 0-150,0,h 31 | Folder name, brightness 4, lined up with the names in the list (`LABEL_X`). |
+| `header` | text | 18,0,132,31 | Folder name, or with the Camera name setting `<road> · <camera name>` across the display. Brightness 4, lined up with the names in the list (`LABEL_X`). |
 | `nav` | text | 0,31,150,257 | Camera list, `>` selection, scrolling arrows. Brightness 2, with the border. |
 | `note` | text | 157,72,288,60 | Loading or error text; empty once the picture is shown. |
-| `side` | text | 447,72,127,144 | Short facts beside the picture, one per line: temperature, traffic per direction, sky, wind, number of alerts. |
+| `side` | text | 447,72,127,216 | Short facts beside the picture, one per line: temperature, traffic per direction, sky, wind, number of alerts. |
 | `picture` | image | 157,72,288,144 | The open camera, never split. When they fit in 144 px of height, the neighbors share this image; see `IMAGE-RENDERING.md`. |
 | `above` | image | 157,0,288,66 | Lower end of the previous camera's picture, dimmed, fading to black at the display's edge. |
 | `below` | image | 157,222,288,66 | Upper end of the next camera's picture, fading the same way. |
 | `icon` | image | 0,6,20,20 | Group icon, 18 px, in the free space left of the group name. Only with the Group icons setting. |
 
-Two switches in the phone settings change this screen right away
+Three switches in the phone settings change this screen right away
 (`GlassesOptions` in `src/types.ts`, saved as `glassesOptions`):
 
 - **Carousel** (on): `above` and `below`. Off leaves only the open camera, in the
   same place.
+- **Camera name in title** (off): names the selected camera beside the folder; in
+  Favorites and Search its road comes first. The carousel then starts below the
+  title, with neighbors of at most 50 px instead of 66.
 - **Group icons** (off): `icon`, for favorites, search, highways, ferries and
   airports (`src/hud/group-icon.ts`). Never shown in the folder list.
 
@@ -134,11 +137,11 @@ Two switches in the phone settings change this screen right away
 
 | Name | Type | x,y,w,h | Purpose |
 | --- | --- | --- | --- |
-| `temp` | text | 496,0,80,31 | Temperature, right-aligned. |
-| `header` | text | 2,2,494,29 | `★ <road> · <camera name>` (`☆` when it is not a favorite) in line with the picture's left edge. Says `Refreshing...` during a refresh. |
+| `star` | text | 544,2,32,29 | `★` for a favorite, otherwise `☆`. |
+| `header` | text | 2,2,542,29 | `<road> · <camera name>` in line with the picture's left edge. Says `Refreshing...` during a refresh. |
 | `picture`, `picture2`-`picture4` | image | 0,36,384,240 together | The picture as a mosaic of four 192x120 images, or fewer when the Full view setting is lower. |
 | `note` | text | 0,36,384,60 | Loading or error text; empty once the picture is shown. No time: WSDOT prints it on the picture. |
-| `info` | text | 388,30,188,258 | All conditions: one field per line, then each alert after a blank line, with `ALERT:` on its own line. Captures input when not empty. |
+| `info` | text | 388,30,188,258 | All conditions: one field per line, starting with the temperature, then each alert after a blank line, with `ALERT:` on its own line. Captures input when not empty. |
 
 ### Conditions (`src/conditions.ts`)
 
@@ -185,7 +188,7 @@ the current screen. Other events (for example IMU reports) are ignored.
 | --- | --- | --- | --- | --- |
 | Folders | Select a folder, wrapping; ignored when no folders are loaded. | Open Cameras for the selected folder if it has cameras (empty Favorites does not open); when the road list is empty, click loads cameras. | Exit with `shutDownPageContainer(1)`. | Refresh reloads roads; Favorites opens the Favorites folder when non-empty; Search starts listening. |
 | Cameras | Change camera, wrapping (needs 2+ cameras); buffered pictures are sent at once, others after a 400 ms settle; preview pictures are replaced without blanking. | Expand the camera. | Back to Folders. | Refresh refetches the image fresh; Favorites opens the Favorites folder when non-empty; Search starts listening. |
-| Cameras (expanded) | Change camera, wrapping (needs 2+ cameras); a ready picture shows at once; otherwise the old one stays until the new one loads, 250 ms after scrolling stops. | Add the camera to Favorites or remove it; the star in the header changes in place. | Back to the camera list. | Refresh refetches the image fresh; Favorites opens the Favorites folder when non-empty; Search starts listening. |
+| Cameras (expanded) | Change camera, wrapping (needs 2+ cameras); a ready picture shows at once; otherwise the old one stays until the new one loads, 250 ms after scrolling stops. | Add the camera to Favorites or remove it; the star at the top right changes in place. | Back to the camera list. | Refresh refetches the image fresh; Favorites opens the Favorites folder when non-empty; Search starts listening. |
 | Search | Ignored. | Listening (menu-started): finish. Failed: try again. | Cancel to Folders from any search phase. | Search restarts listening; Favorites switches screens; Refresh reloads roads. |
 
 Holding (`hold`) an expanded camera puts it on the Dashboard widget or takes it off

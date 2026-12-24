@@ -3,7 +3,6 @@ import { getTextWidth, measureTextWrap, pxTruncate } from '@evenrealities/pretex
 export const LINE_HEIGHT = 27
 const MARKER = '> '
 export const MARKER_W = getTextWidth(MARKER)
-const NAV_ROWS = 7
 
 // The host font is proportional, so build indents and centering from spaces
 // measured in pixels.
@@ -34,26 +33,22 @@ export interface NavWindow {
   below: boolean
 }
 
-export function navWindow(count: number, index: number, rows = NAV_ROWS): NavWindow {
-  const start = Math.max(0, Math.min(index - Math.floor(rows / 2), count - rows))
-  const end = Math.min(count, start + rows)
-  return { start, end, above: start > 0, below: end < count }
+// Which labels fit in a list of a number of lines, with the selection in the
+// middle where possible. An arrow takes the place of the label at an edge, only
+// where there is more to scroll to.
+export function navWindow(count: number, index: number, lines: number): NavWindow {
+  const top = Math.max(0, Math.min(index - Math.floor(lines / 2), count - lines))
+  const above = top > 0
+  const below = top + lines < count
+  return { start: above ? top + 1 : 0, end: below ? top + lines - 1 : count, above, below }
 }
 
-// Menu column: a window of rows around the selection. The arrow rows are always
-// reserved so the list does not jump when it starts to scroll.
-export function navText(labels: readonly string[], index: number, px: number): string {
-  const { start, end, above, below } = navWindow(labels.length, index)
+export function navText(labels: readonly string[], index: number, px: number, lines: number): string {
+  const { start, end, above, below } = navWindow(labels.length, index, lines)
   const arrow = (glyph: string) => spaces((px - getTextWidth(glyph)) / 2) + glyph
-  const labelPx = px - MARKER_W
   const rows = labels.slice(start, end).map((label, i) =>
-    (start + i === index ? MARKER : INDENT) + fit(label, labelPx))
-  const scrolls = labels.length > NAV_ROWS
-  return [
-    ...(scrolls ? [above ? arrow('↑') : ' '] : []),
-    ...rows,
-    ...(scrolls && below ? [arrow('↓')] : []),
-  ].join('\n')
+    (start + i === index ? MARKER : INDENT) + fit(label, px - MARKER_W))
+  return [...(above ? [arrow('↑')] : []), ...rows, ...(below ? [arrow('↓')] : [])].join('\n')
 }
 
 // WSDOT titles repeat the road: "I-5 at MP 163.7: Spokane St". In a list that

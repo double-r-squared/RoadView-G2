@@ -57,6 +57,7 @@ class FakeDisplay {
   }
   pictures: Record<string, number[]> = {}
   image(name: string, png: number[]) { this.pictures[name] = png }
+  get star() { return this.boxes.get('star')?.trim() }
   get selected() {
     return this.boxes.get('nav')?.split('\n').find((l) => l.startsWith('> '))?.slice(2)
   }
@@ -97,9 +98,11 @@ describe('glasses navigation', () => {
     expect(display.bordered).toEqual(['nav'])
     send('click')
     expect(display.images).toEqual(MOSAIC)
-    expect(display.boxes.get('header')).toBe('☆ I-90 · Cam 4')
+    expect(display.boxes.get('header')).toBe('I-90 · Cam 4')
+    expect(display.star).toBe('☆')
     send('down')
-    expect(display.boxes.get('header')).toBe('☆ I-90 · Cam 5')
+    expect(display.boxes.get('header')).toBe('I-90 · Cam 5')
+    expect(display.star).toBe('☆')
     send('back')
     expect(display.selected).toBe('Cam 5')
     send('back')
@@ -113,13 +116,16 @@ describe('glasses navigation', () => {
     const { pages } = display
     send('click')
     expect(store.favoriteIDs).toEqual([3, 1, 2])
-    expect(display.boxes.get('header')).toBe('★ I-5 · Cam 2')
+    expect(display.boxes.get('header')).toBe('I-5 · Cam 2')
+    expect(display.star).toBe('★')
     send('click')
     expect(store.favoriteIDs).toEqual([3, 1])
-    expect(display.boxes.get('header')).toBe('☆ I-5 · Cam 2')
+    expect(display.boxes.get('header')).toBe('I-5 · Cam 2')
+    expect(display.star).toBe('☆')
     expect(display.pages).toBe(pages)
     store.toggleFavorite(2) // on the phone
-    expect(display.boxes.get('header')).toBe('★ I-5 · Cam 2')
+    expect(display.boxes.get('header')).toBe('I-5 · Cam 2')
+    expect(display.star).toBe('★')
     send('back')
     expect(display.selected).toBe('Cam 2')
   })
@@ -135,11 +141,13 @@ describe('glasses navigation', () => {
     expect(store.widgetShows.map((c) => c.cameraID)).toEqual([1, 2])
     expect(header()).toBe('On widget, replaces Cam 3')
     await vi.advanceTimersByTimeAsync(2_500)
-    expect(header()).toBe('★ I-5 · Cam 2') // saved as well
+    expect(header()).toBe('I-5 · Cam 2')
+    expect(display.star).toBe('★') // saved as well
     hud.input({ type: 'hold' })
     expect(header()).toBe('Removed from widget')
     send('up') // the next camera's name shows at once
-    expect(header()).toBe('★ I-5 · Cam 1')
+    expect(header()).toBe('I-5 · Cam 1')
+    expect(display.star).toBe('★')
     hud.input({ type: 'hold' })
     expect(header()).toBe('The widget needs one camera')
     expect(display.pages).toBe(pages)
@@ -151,11 +159,14 @@ describe('glasses navigation', () => {
   it('keeps a removed favorite open until you go back', () => {
     send('click', 'click', 'click')
     expect(store.favoriteIDs).toEqual([1])
-    expect(display.boxes.get('header')).toBe('☆ I-90 · Cam 3')
+    expect(display.boxes.get('header')).toBe('I-90 · Cam 3')
+    expect(display.star).toBe('☆')
     store.setRoads([road('I-5', [1, 2]), road('I-90', [3, 4, 5])])
-    expect(display.boxes.get('header')).toBe('☆ I-90 · Cam 3')
+    expect(display.boxes.get('header')).toBe('I-90 · Cam 3')
+    expect(display.star).toBe('☆')
     send('down')
-    expect(display.boxes.get('header')).toBe('★ I-5 · Cam 1')
+    expect(display.boxes.get('header')).toBe('I-5 · Cam 1')
+    expect(display.star).toBe('★')
     send('up', 'click')
     expect(store.favoriteIDs).toEqual([1, 3])
     send('click', 'back')
@@ -193,7 +204,8 @@ describe('glasses navigation', () => {
     expect(display.selected).toBe('Cam 3')
     expect(display.pages).toBe(pages) // scrolling only updates
     send('up', 'click')
-    expect(display.boxes.get('header')).toBe('☆ I-5 · Cam 2')
+    expect(display.boxes.get('header')).toBe('I-5 · Cam 2')
+    expect(display.star).toBe('☆')
     expect(display.boxes.get('info')).toMatch(/^NB: Heavy\n\nALERT:\nLane closed/)
     expect(display.capture).toBe('info')
     send('back')
@@ -358,6 +370,21 @@ describe('glasses navigation', () => {
     expect(display.images).toEqual(['288x144']) // the map, without icons
   })
 
+  it('names the selected camera above the list when set', () => {
+    send('click', 'down')
+    expect(display.boxes.get('header')).toBe('Favorites')
+    store.setOption('title', true) // the carousel makes room
+    expect(display.images).toEqual(['288x144', '288x50', '288x50'])
+    expect(display.boxes.get('header')).toBe('Favorites · I-5 · Cam 1')
+    send('up')
+    expect(display.boxes.get('header')).toBe('Favorites · I-90 · Cam 3')
+    send('back', 'down', 'click')
+    expect(display.boxes.get('header')).toBe('I-5 · Cam 1')
+    store.setOption('title', false)
+    expect(display.images).toEqual(['288x144', '288x66', '288x66'])
+    expect(display.boxes.get('header')).toBe('I-5')
+  })
+
   it('shows a map of the selected road', async () => {
     const map = async () => {
       await vi.advanceTimersByTimeAsync(0)
@@ -445,6 +472,7 @@ describe('glasses navigation', () => {
       expect(w >= 20 && w <= 288 && h >= 20 && h <= 144 && Number.isInteger(h)).toBe(true)
     })
     for (let preview = 25; preview <= 100; preview += 5) {
+      store.setOption('title', preview % 10 === 0)
       store.setOption('preview', preview)
       for (let neighbors = 15; neighbors <= 100; neighbors += 5) {
         store.setOption('neighbors', neighbors)

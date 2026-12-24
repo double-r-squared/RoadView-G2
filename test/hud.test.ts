@@ -13,18 +13,21 @@ describe('menu text', () => {
 
   it('keeps the selection visible and every line inside the menu', () => {
     for (let i = 0; i < labels.length; i++) {
-      const lines = navText(labels, i, 186).split('\n')
+      const lines = navText(labels, i, 186, 9).split('\n')
       expect(lines.filter((l) => l.startsWith('> '))).toHaveLength(1)
-      expect(lines.length).toBeLessThanOrEqual(9)
+      expect(lines).toHaveLength(9) // no line is wasted
+      expect(lines.every((l) => l.trim())).toBe(true)
       for (const line of lines) expect(getTextWidth(line)).toBeLessThanOrEqual(186)
     }
   })
 
   it('reports overflow at each edge', () => {
-    expect(navWindow(20, 0)).toMatchObject({ start: 0, end: 7, above: false, below: true })
-    expect(navWindow(20, 19)).toMatchObject({ start: 13, end: 20, above: true, below: false })
-    expect(navWindow(3, 1)).toMatchObject({ start: 0, end: 3, above: false, below: false })
-    expect(navWindow(0, 0)).toMatchObject({ start: 0, end: 0, above: false, below: false })
+    expect(navWindow(20, 0, 9)).toMatchObject({ start: 0, end: 8, above: false, below: true })
+    expect(navWindow(20, 10, 9)).toMatchObject({ start: 7, end: 14, above: true, below: true })
+    expect(navWindow(20, 19, 9)).toMatchObject({ start: 12, end: 20, above: true, below: false })
+    expect(navWindow(3, 1, 9)).toMatchObject({ start: 0, end: 3, above: false, below: false })
+    expect(navWindow(9, 8, 9)).toMatchObject({ start: 0, end: 9, above: false, below: false })
+    expect(navWindow(0, 0, 9)).toMatchObject({ start: 0, end: 0, above: false, below: false })
   })
 
   it('lines up right edges', () => {

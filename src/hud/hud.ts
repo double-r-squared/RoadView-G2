@@ -9,7 +9,7 @@ import { groupIcon, iconSVG, type GroupIcon } from './group-icon'
 import { blankPicture, joinWheel, renderIcon, renderTiles, renderWheel, type PictureSize, type Tile, type WheelSize } from './images'
 import type { HudInput } from './input'
 import { MAP, renderRouteMap } from './route-map'
-import { alignRight, clock, fit, fitsBox, listeningRule, MARKER_W, navText, plural, RULE, shortTitle, workingRule } from './text'
+import { alignRight, clock, fit, fitsBox, LINE_HEIGHT, listeningRule, MARKER_W, navText, plural, RULE, shortTitle, workingRule } from './text'
 
 // Folders (Favorites, then every road) -> Cameras (list with a live preview)
 // -> the same camera expanded under a one-line header, where a click saves it
@@ -20,11 +20,10 @@ type CameraView = 'list' | 'expanded'
 type CameraScreen = { name: 'cameras'; folder: string; index: number; view: CameraView }
 type SearchScreen = { name: 'search'; phase: 'listening' | 'working' | 'failed'; held: boolean; content: string }
 // Every camera fills the same places; anything unknown is left out.
-//   temperature  far right of the name row when expanded, otherwise in side
 //   side         beside the preview: short facts, one per line
 //   text         beside the expanded picture: everything, with the alerts in full
-interface CameraInfo { temperature: string; side: string; text: string }
-const NO_INFO: CameraInfo = { temperature: '', side: '', text: '' }
+interface CameraInfo { side: string; text: string }
+const NO_INFO: CameraInfo = { side: '', text: '' }
 type Screen = { name: 'folders' } | SearchScreen | CameraScreen
 
 const W = 576
@@ -34,6 +33,9 @@ const LABEL_X = PAD + MARKER_W // where the names in a list start
 const HEADING_H = 31 // one line of text above a list or picture
 const MENU_COLOR = 2 // dimmer than the heading
 const NAV_W = 150
+const LIST_PAD = 5
+const NAV_LINES = Math.floor((H - 2 * PAD) / LINE_HEIGHT)
+const LIST_LINES = Math.floor((H - HEADING_H - 2 * LIST_PAD) / LINE_HEIGHT) // under the title
 const PANE_X = NAV_W + 4
 const PANEL_W = 560
 const RULE_W = 540
@@ -57,16 +59,21 @@ const EXPANDED = { width: 384, height: 240 } // 8:5
 const WHEEL_GAP = 6
 const MIN_IMAGE_H = 20 // smallest the glasses accept
 
+// The wheel is centered in the height of the display, or of what a title across it
+// leaves.
+const titleHeight = ({ title }: GlassesOptions) => (title ? HEADING_H : 0)
+const wheelY = (height: number, top: number) => top + Math.floor((H - top - height) / 2)
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 const scaled = (width: number, percent: number) => Math.floor((width * clamp(percent, 25, 100)) / 100 / 8) * 8
 
 // The same settings always give the same object, as pictures that are ready are
 // kept by size.
-function remember<T>(make: (percent: number, neighbors: number) => T) {
+function remember<T>(make: (percent: number, neighbors: number, top: number) => T) {
   const made = new Map<string, T>()
-  return (percent: number, neighbors = 0): T => {
-    const key = `${percent} ${neighbors}`
-    const size = made.get(key) ?? make(percent, neighbors)
+  return (percent: number, neighbors = 0, top = 0): T => {
+    const key = `${percent} ${neighbors} ${top}`
+    const size = made.get(key) ?? make(percent, neighbors, top)
     made.set(key, size)
     return size
   }
@@ -74,13 +81,13 @@ function remember<T>(make: (percent: number, neighbors: number) => T) {
 
 // Joins as many pictures as fit in one image: fewer images are sent faster, and
 // what is in one image changes at once.
-const previewSize = remember((percent, neighbors): WheelSize => {
+const previewSize = remember((percent, neighbors, top): WheelSize => {
   const width = scaled(PREVIEW.width, percent)
   const height = width / 2
   const wanted = Math.round((height * neighbors) / 100)
   const all = height + 2 * (wanted + WHEEL_GAP)
   if (all <= PREVIEW.height) return { width, height, strip: wanted, images: 1, joined: all, openY: wanted + WHEEL_GAP }
-  const room = (H - height) / 2 - WHEEL_GAP
+  const room = wheelY(height, top) - top - WHEEL_GAP
   const strip = clamp(wanted, MIN_IMAGE_H, Math.min(height, room))
   const two = height + WHEEL_GAP + strip
   if (two <= PREVIEW.height) return { width, height, strip, images: 2, joined: two, openY: 0 }
@@ -106,8 +113,8 @@ function tilesOf({ width, height }: PictureSize): (Tile & { name: string })[] {
 const isPreview = (size: PictureSize | null): size is WheelSize => !!size && 'strip' in size
 
 // How many images the preview takes with its neighbors.
-export function previewImages({ carousel, preview, neighbors }: GlassesOptions): number {
-  return carousel ? previewSize(preview, neighbors).images : 1
+export function previewImages(options: GlassesOptions): number {
+  return options.carousel ? previewSize(options.preview, options.neighbors, titleHeight(options)).images : 1
 }
 
 // The same for the expanded picture.
@@ -116,7 +123,6 @@ export function expandedImages({ full }: GlassesOptions): number {
 }
 
 const WHEEL_X = PANE_X + 3
-const WHEEL_Y = (H - PREVIEW.height) / 2
 const STRIPS = [ // place: index in what renderWheel() returns
   { name: 'above', step: -1, place: 1 },
   { name: 'below', step: 1, place: 2 },
@@ -125,7 +131,7 @@ const EXPANDED_Y = 36
 const MAP_BOX: ImageBox = { name: 'map', x: PANE_X + (W - PANE_X - MAP.width) / 2, y: 74, w: MAP.width, h: MAP.height } // centered under two lines of text
 const ICON: ImageBox = { name: 'icon', x: 0, y: 6, w: 20, h: 20 } // left of the group name
 const ICON_SIZE = 18
-const TEMP_W = 80
+const STAR_W = 32
 
 // The text beside the expanded picture.
 function infoArea({ width }: PictureSize) {
@@ -135,8 +141,8 @@ function infoArea({ width }: PictureSize) {
 
 const FAVORITES = 'Favorites'
 const SEARCH = 'Search'
-const SAVED = '★ '
-const NOT_SAVED = '☆ '
+const SAVED = '★'
+const NOT_SAVED = '☆'
 const MENU = { refresh: 1, favorites: 3, search: 4 }
 const MENU_ITEMS = [
   { id: MENU.search, name: SEARCH },
@@ -266,7 +272,7 @@ export class Hud {
     clearTimeout(this.noticeTimer)
     this.noticeTimer = setTimeout(() => {
       this.notice = ''
-      if (this.screen.name === 'cameras' && this.screen.view === 'expanded') this.display.text('header', this.cameraHeader())
+      if (this.screen.name === 'cameras') this.display.text('header', this.cameraHeader())
     }, NOTICE_MS)
   }
 
@@ -285,7 +291,8 @@ export class Hud {
       return this.showCameras(folder, index, view, true)
     }
     this.showInfo(info)
-    if (view === 'expanded') this.display.text('header', this.cameraHeader())
+    this.display.text('header', this.cameraHeader())
+    if (view === 'expanded') this.display.text('star', this.starText())
     else this.updateNav(this.cameraLabels(folder), index, NAV_W)
     this.changeImage()
   }
@@ -493,8 +500,8 @@ export class Hud {
       this.show({
         capture: 'info',
         text: [
-          { ...this.headingBox(this.cameraHeader(), W), x: 2, w: W - TEMP_W - 2, y: 2, h: HEADING_H - 2, padding: 0 },
-          this.temperatureBox(),
+          { ...this.headingBox(this.cameraHeader(), W), x: 2, w: W - STAR_W - 2, y: 2, h: HEADING_H - 2, padding: 0 },
+          { ...this.box('star', W - STAR_W, 2, STAR_W, HEADING_H - 2, this.starText()), padding: 0 },
           this.box('note', 0, EXPANDED_Y, area.x - 4, 60, note),
           this.box('info', area.x, area.y, area.w, area.h, info.text),
         ],
@@ -506,13 +513,14 @@ export class Hud {
       const { width, height, strip, openY } = size
       const joined = this.isJoined
       const sideX = WHEEL_X + width + 2
-      const y = (H - height) / 2
+      const top = titleHeight(this.store.options)
+      const y = wheelY(height, top)
       const list = this.navBox(this.cameraLabels(folder), index, NAV_W)
       this.show({
         text: [
-          { ...this.headingBox(fit(folder, NAV_W - LABEL_X - PAD), NAV_W - LABEL_X + 2), x: LABEL_X - 2 },
-          { ...list, y: HEADING_H, h: H - HEADING_H, padding: 5, color: MENU_COLOR, border: true },
-          this.box('note', WHEEL_X, WHEEL_Y, PREVIEW.width, 60, this.noteText()),
+          { ...this.headingBox(this.cameraHeader(), W), x: LABEL_X - 2, w: top ? W - LABEL_X + 2 : NAV_W - LABEL_X + 2 },
+          { ...list, y: HEADING_H, h: H - HEADING_H, padding: LIST_PAD, color: MENU_COLOR, border: true },
+          this.box('note', WHEEL_X, wheelY(PREVIEW.height, top), PREVIEW.width, 60, this.noteText()),
           { ...this.box('side', sideX, y, W - sideX - 2, H - y, this.sideText()), padding: 1 },
         ],
         images: [
@@ -548,11 +556,21 @@ export class Hud {
     return this.cameras(folder).map((c) => shortTitle(c.title))
   }
 
+  // The road and name of the open camera. The list only names its folder, or starts
+  // with it: that is the road unless it is Favorites or Search.
   private cameraHeader(): string {
     if (this.screen.name !== 'cameras') return ''
-    if (this.notice) return fit(this.notice, W - TEMP_W - PAD)
-    const { cameraID, title, road } = this.cameras(this.screen.folder)[this.screen.index]
-    return fit(`${this.store.isFavorite(cameraID) ? SAVED : NOT_SAVED}${road} · ${shortTitle(title)}`, W - TEMP_W - PAD)
+    const { folder, index, view } = this.screen
+    const px = view === 'expanded' ? W - STAR_W - PAD : W - LABEL_X - PAD
+    if (this.notice) return fit(this.notice, px)
+    const { title, road } = this.cameras(folder)[index]
+    if (view === 'list' && !this.store.options.title) return fit(folder, NAV_W - LABEL_X - PAD)
+    const names = view === 'list' && folder !== road ? [folder, road] : [road]
+    return fit([...names, shortTitle(title)].join(' · '), px)
+  }
+
+  private starText(): string {
+    return alignRight(this.store.isFavorite(this.openID) ? SAVED : NOT_SAVED, STAR_W - 4)
   }
 
   // Fills the template for the open camera. The preview only counts alerts, and
@@ -564,27 +582,20 @@ export class Hud {
     if (!known) return NO_INFO
     const { traffic, road, sky, wind } = known
     if (view === 'expanded') {
-      const temperature = alignRight(known.temperature, TEMP_W - 4)
-      const facts = [...traffic, ...road, ...sky, ...wind].join('\n')
+      const facts = [known.temperature, ...traffic, ...road, ...sky, ...wind].filter(Boolean).join('\n')
       const alerts = known.alerts.map((text) => `ALERT:\n${text}`)
-      return { temperature, side: '', text: [facts, ...alerts].filter(Boolean).join('\n\n').slice(0, MAX_TEXT) }
+      return { side: '', text: [facts, ...alerts].filter(Boolean).join('\n\n').slice(0, MAX_TEXT) }
     }
     const count = known.alerts.length ? [plural(known.alerts.length, 'alert')] : []
     return {
-      temperature: '',
       side: [known.temperature, ...traffic.map((line) => line.replace(' and ', ' & ')), ...sky, ...wind, ...count].filter(Boolean).join('\n'),
       text: '',
     }
   }
 
-  private temperatureBox(): TextBox {
-    return { ...this.box('temp', W - TEMP_W, 0, TEMP_W, HEADING_H, this.info.temperature), padding: 2 }
-  }
-
   private showInfo(info: CameraInfo): void {
     const before = this.info
     this.info = info
-    if (info.temperature !== before.temperature) this.display.text('temp', info.temperature)
     if (info.side !== before.side) this.display.text('side', this.sideText())
     if (info.text !== before.text) this.display.text('info', info.text)
   }
@@ -673,7 +684,7 @@ export class Hud {
   }
 
   private get previewSize(): WheelSize {
-    return previewSize(this.store.options.preview, this.store.options.neighbors)
+    return previewSize(this.store.options.preview, this.store.options.neighbors, titleHeight(this.store.options))
   }
 
   private get expandedSize(): PictureSize {
@@ -799,11 +810,15 @@ export class Hud {
   }
 
   private navBox(labels: string[], index: number, width: number): TextBox {
-    return { ...this.box('nav', 0, 0, width, H, navText(labels, index, width - PAD * 2 - 2)), border: true }
+    return { ...this.box('nav', 0, 0, width, H, this.navText(labels, index, width)), border: true }
   }
 
   private updateNav(labels: string[], index: number, width: number): void {
-    this.display.text('nav', navText(labels, index, width - PAD * 2 - 2))
+    this.display.text('nav', this.navText(labels, index, width))
+  }
+
+  private navText(labels: string[], index: number, width: number): string {
+    return navText(labels, index, width - PAD * 2 - 2, this.screen.name === 'folders' ? NAV_LINES : LIST_LINES)
   }
 
   private clockText(): string {
@@ -839,7 +854,7 @@ export class Hud {
     const { options } = this.store
     const lookChanged = this.store.look !== this.lastLook
     const changed = (...keys: (keyof GlassesOptions)[]) => keys.some((key) => options[key] !== this.lastOptions[key])
-    const boxesChanged = this.screen.name === 'cameras' && this.screen.view === 'expanded' ? changed('full') : changed('carousel', 'icons', 'preview', 'neighbors')
+    const boxesChanged = this.screen.name === 'cameras' && this.screen.view === 'expanded' ? changed('full') : changed('carousel', 'icons', 'title', 'preview', 'neighbors')
     if (lookChanged) this.ready = new WeakMap()
     if (changed('full', 'preview', 'neighbors')) {
       log(`[hud] Preview ${options.preview}%, carousel ${options.neighbors}%, ${plural(previewImages(options), 'image')}; full view ${options.full}%, ${plural(expandedImages(options), 'image')}`)
@@ -870,7 +885,7 @@ export class Hud {
       if (screen.view === 'list' && cameras.length < 2) return this.showCameras(screen.folder, index)
       return this.select(screen, index)
     }
-    if (favoritesChanged && screen.view === 'expanded') this.display.text('header', this.cameraHeader())
+    if (favoritesChanged && screen.view === 'expanded') this.display.text('star', this.starText())
     if (boxesChanged) return this.showCameras(screen.folder, screen.index, screen.view)
     if (lookChanged) this.loadImage() // sent over the old one
     if (conditionsChanged) this.updateInfo()

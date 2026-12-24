@@ -39,6 +39,7 @@ export const DEFAULT_LOOK: PictureLook = { contrast: 50, brightness: 50, sharpne
 export interface GlassesOptions {
   carousel: boolean // previous and next camera above and below the open one
   icons: boolean // icon beside the group name
+  title: boolean // selected camera's name beside the group name, above the carousel
   nearby: boolean // other roads around the one on the road list's map
   // Picture sizes, 25 to 100 percent; less is faster to send.
   preview: number // in the list, with the previous and next one

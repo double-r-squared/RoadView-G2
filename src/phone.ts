@@ -550,6 +550,7 @@ export class PhoneUI {
     return el('section', 'card list',
       this.optionRow('carousel', 'Carousel', 'Show the previous and next camera above and below'),
       this.optionRow('icons', 'Group icons', 'Show an icon beside the road or group name'),
+      this.optionRow('title', 'Camera name in title', 'Show it beside the road name in the camera list; the carousel gets less room'),
       this.optionRow('nearby', 'Nearby roads', 'Show other roads around the one on the map; off is faster'))
   }
 
@@ -683,7 +684,7 @@ export class PhoneUI {
       this.switchRow('show-location', 'My location', this.locationText, store.showLocation, () => store.setShowLocation(!store.showLocation)))
   }
 
-  private optionRow(key: 'carousel' | 'icons' | 'nearby', title: string, detail: string, disabled = false): HTMLElement {
+  private optionRow(key: 'carousel' | 'icons' | 'title' | 'nearby', title: string, detail: string, disabled = false): HTMLElement {
     const on = this.store.options[key]
     return this.switchRow(`option-${key}`, title, el('span', 'dim', detail), on, () => this.store.setOption(key, !on), disabled)
   }
