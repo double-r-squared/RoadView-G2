@@ -16,6 +16,10 @@ vi.mock('../src/hud/images', () => ({
     return { pngs, parts: pngs }
   },
 }))
+vi.mock('../src/hud/route-map', () => ({
+  MAP: { width: 288, height: 144 },
+  renderRouteMap: async (name: string, cameras: unknown[], nearby: boolean) => [name, cameras.length, nearby],
+}))
 vi.mock('../src/api', () => ({
   cachedSnapshot: (url: string) => snapshots.get(url) ?? null,
   // Like the real one: never there at once, and shared while it is running.
@@ -319,7 +323,27 @@ describe('glasses navigation', () => {
     send('back')
     expect(display.images).toHaveLength(4)
     send('back')
-    expect(display.images).toEqual([]) // no icons in the main list
+    expect(display.images).toEqual(['288x144']) // the map, without icons
+  })
+
+  it('shows a map of the selected road', async () => {
+    const map = async () => {
+      await vi.advanceTimersByTimeAsync(0)
+      return display.pictures.map
+    }
+    expect(await map()).toEqual(['Favorites', 2, true])
+    expect(display.boxes.get('preview')).toBe('Favorites\n2 cameras')
+    const { pages } = display
+    send('down', 'down') // only the last one is sent
+    expect(await map()).toEqual(['I-90', 3, true])
+    store.setOption('nearby', false)
+    expect(await map()).toEqual(['I-90', 3, false])
+    store.favoriteIDs = []
+    send('up', 'up')
+    expect(await map()).toEqual([0]) // nothing saved
+    expect(display.pages).toBe(pages)
+    send('down', 'click', 'back')
+    expect(await map()).toEqual(['I-5', 2, false])
   })
 
   it('changes all three cameras with one image when they fit', async () => {

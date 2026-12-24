@@ -37,9 +37,9 @@ describe('store', () => {
   it('remembers the glasses settings and ignores bad ones', async () => {
     const store = new Store()
     await store.restore(memory({ glassesOptions: '{"carousel":false,"fade":false,"icons":"yes"}' }))
-    expect(store.options).toEqual({ carousel: false, icons: false, preview: 100, full: 100, neighbors: 50 })
+    expect(store.options).toEqual({ carousel: false, icons: false, nearby: true, preview: 100, full: 100, neighbors: 50 })
     await store.restore(memory({ glassesOptions: 'null' }))
-    expect(store.options).toEqual({ carousel: true, icons: false, preview: 100, full: 100, neighbors: 50 })
+    expect(store.options).toEqual({ carousel: true, icons: false, nearby: true, preview: 100, full: 100, neighbors: 50 })
     const saved: Record<string, string> = {}
     await store.restore({ get: async (key) => saved[key] ?? '', set: async (key, value) => { saved[key] = value } })
     store.setOption('carousel', false)

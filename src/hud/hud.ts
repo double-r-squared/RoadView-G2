@@ -8,6 +8,7 @@ import type { Display, ImageBox, Page, TextBox } from './display'
 import { groupIcon, iconSVG, type GroupIcon } from './group-icon'
 import { blankPicture, joinWheel, renderIcon, renderWheel, renderWhole, type PictureSize, type WheelSize } from './images'
 import type { HudInput } from './input'
+import { MAP, renderRouteMap } from './route-map'
 import { alignRight, clock, fit, fitsBox, listeningRule, MARKER_W, navText, plural, RULE, shortTitle, workingRule } from './text'
 
 // Folders (Favorites, then every road) -> Cameras (list with a live preview)
@@ -104,6 +105,7 @@ const STRIPS = [ // place: index in what renderWheel() returns
   { name: 'below', step: 1, place: 2 },
 ]
 const EXPANDED_Y = 36
+const MAP_BOX: ImageBox = { name: 'map', x: PANE_X + PAD, y: 74, w: MAP.width, h: MAP.height } // under two lines of text
 const ICON: ImageBox = { name: 'icon', x: 0, y: 6, w: 20, h: 20 } // left of the group name
 const ICON_SIZE = 18
 const TEMP_W = 80
@@ -147,6 +149,7 @@ export class Hud {
   private ready = new WeakMap<Snapshot, Map<PictureSize, number[][]>>()
   private parts = new WeakMap<number[][], HTMLCanvasElement[]>() // of ready previews, to join
   private joinID = 0
+  private mapID = 0
   private loadID = 0 // changes whenever the wanted image changes
   private settleTimer: ReturnType<typeof setTimeout> | undefined
   private lastClock = ''
@@ -273,14 +276,32 @@ export class Hud {
         this.box('preview', x, 0, W - x, 250, this.folderPreview()),
         this.box('clock', 476, 248, 100, 40, this.clockText()),
       ],
+      images: [MAP_BOX],
     })
+    void this.showMap()
     this.preloadFolder()
   }
 
   private updateFolders(): void {
     this.updateNav(this.folders().map((f) => f.name), this.folderIndex, NAV_W)
     this.display.text('preview', this.folderPreview())
+    void this.showMap()
     this.preloadFolder()
+  }
+
+  // The map of the selected folder. It replaces the previous one in place, and
+  // the display skips it when nothing changed.
+  private async showMap(): Promise<void> {
+    const id = ++this.mapID
+    const folder = this.folders()[this.folderIndex]
+    try {
+      const png = folder?.cameras.length
+        ? await renderRouteMap(folder.name, folder.cameras, this.store.options.nearby)
+        : await blankPicture(MAP.width, MAP.height)
+      if (id === this.mapID) this.display.image(MAP_BOX.name, png)
+    } catch (err) {
+      log(`[hud] Map: ${errorText(err)}`)
+    }
   }
 
   // Once scrolling stops on a folder, makes its first pictures ready, so opening
@@ -325,13 +346,7 @@ export class Hud {
     const { name, cameras } = folder
     if (!cameras.length) return `${name}\nNone yet\n\nAdd cameras in the phone app`
     const px = W - NAV_W - 4 - PAD * 2
-    return [
-      fit(name, px),
-      plural(cameras.length, 'camera'),
-      '',
-      ...cameras.slice(0, 4).map((c) => fit(`· ${shortTitle(c.title)}`, px)),
-      ...(cameras.length > 4 ? ['...'] : []),
-    ].join('\n')
+    return `${fit(name, px)}\n${plural(cameras.length, 'camera')}`
   }
 
   // ─── Search ────────────────────────────────────────────────────────────────

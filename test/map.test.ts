@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { toDisplayGrey } from '../src/hud/images'
 import { LocationWatcher } from '../src/location'
 import { frame, inWashington, project, roadLines, snap, type Point } from '../src/map/geometry'
+import { MAP, routeMap } from '../src/hud/route-map'
 import { DEFAULT_LOOK, type PictureLook } from '../src/types'
 
 describe('road map', () => {
@@ -21,6 +22,24 @@ describe('road map', () => {
     const near = snap([x + 0.2, y + 0.2], lines)
     expect(Math.hypot(near[0] - x, near[1] - y)).toBeLessThan(0.3)
     expect(snap([x, y + 50], roadLines('Other'))).toEqual([x, y + 50])
+  })
+
+  it('fits a whole road on the glasses', () => {
+    const inside = ([x, y]: Point) => x >= 0 && y >= 0 && x <= MAP.width && y <= MAP.height
+    const camera = (cameraID: number, latitude?: number, longitude?: number) => ({ cameraID, title: '', imageURL: '', road: '', latitude, longitude })
+    const cameras = [camera(1, 47.61, -122.33), camera(2, 47.6101, -122.33), camera(3, 47.2, -122.46), camera(4)]
+    for (const nearby of [true, false]) {
+      const { lines, around, dots } = routeMap('I-5', cameras, nearby)
+      expect(lines.flat().every(inside)).toBe(true)
+      expect(dots.every(inside)).toBe(true)
+      expect(dots).toHaveLength(2) // the first two share one, the last has no position
+      expect(around.length > 0).toBe(nearby)
+    }
+    const favorites = routeMap('Favorites', cameras, false) // not a road: the state
+    expect(favorites.lines).toEqual([])
+    expect(favorites.around.flat().every(inside)).toBe(true)
+    expect(routeMap('Other', [camera(5)], true).dots).toEqual([])
+    for (const name of ['SR 548', 'SR 20', 'US 395 NSC']) expect(routeMap(name, [], true).lines.flat().every(inside)).toBe(true)
   })
 
   it('shows short roads whole and follows long crowded ones', () => {

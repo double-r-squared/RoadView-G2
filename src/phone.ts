@@ -521,11 +521,12 @@ export class PhoneUI {
       !glasses.connected && button('button yellow', () => void glasses.connect(), icon(glassesIcon), 'Connect'))
   }
 
-  // Switches for the camera preview on the glasses, applied right away.
+  // Switches for the previews on the glasses, applied right away.
   private optionsCard(): HTMLElement {
     return el('section', 'card list',
       this.optionRow('carousel', 'Carousel', 'Show the previous and next camera above and below'),
-      this.optionRow('icons', 'Group icons', 'Show an icon beside the road or group name'))
+      this.optionRow('icons', 'Group icons', 'Show an icon beside the road or group name'),
+      this.optionRow('nearby', 'Nearby roads', 'Show other roads around the one on the map; off is faster'))
   }
 
   // Which favorites the Dashboard widget shows.
@@ -638,7 +639,7 @@ export class PhoneUI {
       this.switchRow('show-location', 'My location', this.locationText, store.showLocation, () => store.setShowLocation(!store.showLocation)))
   }
 
-  private optionRow(key: 'carousel' | 'icons', title: string, detail: string, disabled = false): HTMLElement {
+  private optionRow(key: 'carousel' | 'icons' | 'nearby', title: string, detail: string, disabled = false): HTMLElement {
     const on = this.store.options[key]
     return this.switchRow(`option-${key}`, title, el('span', 'dim', detail), on, () => this.store.setOption(key, !on), disabled)
   }

@@ -28,7 +28,7 @@ const GREY_STEP = 17 // 16 levels
 const DITHER = 0.6
 const FADE_BRIGHTNESS = 0.45 // next to the open camera; fades to black at the edge
 
-function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+export function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -37,7 +37,7 @@ function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRe
   return [canvas, ctx]
 }
 
-async function toPNG(canvas: HTMLCanvasElement): Promise<number[]> {
+export async function toPNG(canvas: HTMLCanvasElement): Promise<number[]> {
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'))
   if (!blob) throw new Error('Image encoding failed')
   return Array.from(new Uint8Array(await blob.arrayBuffer()))
