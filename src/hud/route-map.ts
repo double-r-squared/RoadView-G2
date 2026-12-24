@@ -33,7 +33,7 @@ function bounds(points: Point[]) {
   return { left, top, width: right - left, height: bottom - top }
 }
 
-// Fits the whole road, alone on the left or in the middle of the roads nearby.
+// Fits the whole road in the middle, alone or with the roads nearby.
 // Groups that are not a road, such as Favorites, get the state's outline.
 export function routeMap(name: string, cameras: CameraEntry[], nearby: boolean): RouteMap {
   const road = roadLines(name)
@@ -43,7 +43,10 @@ export function routeMap(name: string, cameras: CameraEntry[], nearby: boolean):
   const area = bounds(isRoad ? [...road.flat(), ...points] : shore.flat())
   const scale = Math.min(
     (MAP.width - 2 * MARGIN) / Math.max(area.width, MIN_SPAN), (MAP.height - 2 * MARGIN) / Math.max(area.height, MIN_SPAN))
-  const x0 = isRoad && nearby ? (MAP.width - area.width * scale) / 2 : MARGIN
+  // When all of the state fits, it stays in the middle, where the outline is too.
+  const state = bounds(allRoads.flat())
+  const middle = isRoad && nearby && state.width * scale <= MAP.width - 2 * MARGIN ? state : area
+  const x0 = MAP.width / 2 - (middle.left + middle.width / 2 - area.left) * scale
   const y0 = (MAP.height - area.height * scale) / 2
   const at = ([x, y]: Point): Point => [(x - area.left) * scale + x0, (y - area.top) * scale + y0]
   const place = (lines: Line[]) => lines.map((line) => line.map(at))

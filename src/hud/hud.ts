@@ -122,7 +122,7 @@ const STRIPS = [ // place: index in what renderWheel() returns
   { name: 'below', step: 1, place: 2 },
 ]
 const EXPANDED_Y = 36
-const MAP_BOX: ImageBox = { name: 'map', x: PANE_X + PAD, y: 74, w: MAP.width, h: MAP.height } // under two lines of text
+const MAP_BOX: ImageBox = { name: 'map', x: PANE_X + (W - PANE_X - MAP.width) / 2, y: 74, w: MAP.width, h: MAP.height } // centered under two lines of text
 const ICON: ImageBox = { name: 'icon', x: 0, y: 6, w: 20, h: 20 } // left of the group name
 const ICON_SIZE = 18
 const TEMP_W = 80

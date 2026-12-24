@@ -38,6 +38,10 @@ describe('road map', () => {
     const favorites = routeMap('Favorites', cameras, false) // not a road: the state
     expect(favorites.lines).toEqual([])
     expect(favorites.around.flat().every(inside)).toBe(true)
+    for (const points of [favorites.around.flat(), routeMap('I-5', [], false).lines.flat(), routeMap('I-5', [], true).around.flat(), routeMap('I-405', [], true).lines.flat()]) {
+      const xs = points.map(([x]) => x)
+      expect(Math.abs((Math.min(...xs) + Math.max(...xs)) / 2 - MAP.width / 2)).toBeLessThan(1)
+    }
     expect(routeMap('Other', [camera(5)], true).dots).toEqual([])
     for (const name of ['SR 548', 'SR 20', 'US 395 NSC']) expect(routeMap(name, [], true).lines.flat().every(inside)).toBe(true)
   })

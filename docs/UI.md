@@ -100,7 +100,7 @@ its results open as a Cameras list in the `Search` folder.
 | --- | --- | --- | --- |
 | `nav` | text (border) | 0,0,150,288 | Favorites + road list, `>` selection, scrolling arrows. |
 | `preview` | text | 154,0,422,250 | Selected folder's name and number of cameras, or loading/error/empty text. |
-| `map` | image | 160,74,288,144 | The selected road with a dot per camera (`src/hud/route-map.ts`); cameras within 11 px share one. Favorites and groups that are not a road show their cameras in the state's outline. Replaced in place while scrolling; empty when the folder is. |
+| `map` | image | 221,74,288,144 | The selected road, centered, with a dot per camera (`src/hud/route-map.ts`); cameras within 11 px share one. Favorites and groups that are not a road show their cameras in the state's outline. Replaced in place while scrolling; empty when the folder is. |
 | `clock` | text | 476,248,100,40 | Current time, updated every 5 s. |
 
 The **Nearby roads** switch in the phone settings (on) adds the other roads, dimmed,
