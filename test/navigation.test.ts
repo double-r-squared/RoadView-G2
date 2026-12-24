@@ -13,11 +13,11 @@ vi.mock('../src/hud/images', () => ({
 }))
 vi.mock('../src/api', () => ({
   cachedSnapshot: (url: string) => snapshots.get(url) ?? null,
+  // Like the real one: never there at once, and shared while it is running.
   fetchSnapshot: async (url: string) => {
-    if (!snapshots.has(url)) {
-      fetched.push(url)
-      snapshots.set(url, { image: { url }, fetchedAt: 0 })
-    }
+    if (!snapshots.has(url) && !fetched.includes(url)) fetched.push(url)
+    await Promise.resolve()
+    if (!snapshots.has(url)) snapshots.set(url, { image: { url }, fetchedAt: 0 })
     return snapshots.get(url)
   },
 }))
@@ -204,11 +204,42 @@ describe('glasses navigation', () => {
     expect(display.capture).toBe('info')
   })
 
+  it('gets a folder ready once scrolling stops on it, before it is opened', async () => {
+    send('down')
+    await vi.advanceTimersByTimeAsync(200)
+    send('down')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(fetched).toEqual([])
+    await vi.advanceTimersByTimeAsync(200)
+    expect(fetched).toEqual(['3', '4', '5']) // I-90 only, once each
+    send('click')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(display.pictures).toMatchObject({ 'tile-0': [1, 3], above: [2, 5], below: [3, 4] })
+  })
+
+  it('prepares the expanded view in the direction of scrolling, and never blanks it', async () => {
+    store.setRoads([road('I-5', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])])
+    send('down', 'click', 'click')
+    await vi.advanceTimersByTimeAsync(0)
+    fetched.length = 0
+    send('up')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetched).toEqual(['11', '10', '9']) // on from 12
+    const sent: string[] = []
+    display.image = (name, png) => { sent.push(`${name}:${png}`) }
+    send('down', 'down', 'down', 'down', 'down', 'down') // to 6, past the buffer
+    expect(display.boxes.get('note')).toBe('Loading...')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(display.boxes.get('note')).toBe('')
+    expect(sent.length).toBeGreaterThan(0)
+    expect(sent.every((s) => /^tile-\d:1$/.test(s))).toBe(true) // no blank tiles (0)
+  })
+
   it('keeps the neighbors ready, so scrolling does not wait', async () => {
-    store.setRoads([road('I-5', [1, 2, 3, 4, 5, 6])])
+    store.setRoads([road('I-5', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])])
     send('down', 'click')
     await vi.advanceTimersByTimeAsync(0)
-    expect(new Set(fetched)).toEqual(new Set(['1', '2', '3', '6']))
+    expect(new Set(fetched)).toEqual(new Set(['1', '2', '3', '4', '12']))
     send('click') // expanded: ready in this size too, as are its neighbors
     expect(display.images).toHaveLength(4)
     expect(display.boxes.get('note')).toBe('')
@@ -217,20 +248,19 @@ describe('glasses navigation', () => {
     send('up', 'back')
     await vi.advanceTimersByTimeAsync(0)
     fetched.length = 0
-    expect(display.pictures).toMatchObject({ 'tile-0': [1, 1], above: [2, 6], below: [3, 2] })
+    expect(display.pictures).toMatchObject({ 'tile-0': [1, 1], above: [2, 12], below: [3, 2] })
     send('down')
     expect(display.pictures).toMatchObject({ 'tile-0': [1, 2], above: [2, 1], below: [3, 3] })
     await vi.advanceTimersByTimeAsync(0)
     expect(snapshots.has('4')).toBe(true)
     // Past the buffer the old picture stays until the new one is there.
-    send('up', 'up', 'up')
-    await vi.advanceTimersByTimeAsync(0)
+    send('up', 'up', 'up', 'up', 'up')
     expect(display.boxes.get('side')).toBe('Loading...')
     expect(display.pictures['tile-0'][0]).toBe(1)
     await vi.advanceTimersByTimeAsync(400)
     expect(display.boxes.get('side')).toBe('')
-    expect(display.pictures).toMatchObject({ 'tile-0': [1, 5], above: [2, 4], below: [3, 6] })
-    expect(display.selected).toBe('Cam 5')
+    expect(display.pictures).toMatchObject({ 'tile-0': [1, 9], above: [2, 8], below: [3, 10] })
+    expect(display.selected).toBe('Cam 9')
   })
 
   it('follows the settings while a camera is open', async () => {
@@ -254,6 +284,14 @@ describe('glasses navigation', () => {
     const { pages } = display
     store.setOption('carousel', true) // not visible here, so nothing is redrawn
     expect(display.pages).toBe(pages)
+    for (const [size, images] of [[95, Array(4).fill('176x110')], [65, Array(4).fill('120x75')], [60, ['224x140']], [25, ['96x60']]] as const) {
+      store.setOption('size', size)
+      expect(display.images).toEqual(images)
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    expect(display.boxes.get('note')).toBe('')
+    store.setOption('size', 100)
+    expect(display.images).toEqual(Array(4).fill('192x120'))
     send('back')
     expect(display.images).toHaveLength(4)
     send('back')

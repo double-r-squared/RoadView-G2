@@ -62,44 +62,81 @@ describe('widget', () => {
   it('shows the first two favorites, with their alerts written out', async () => {
     const list = [1, 2, 3].map((id) => camera(id))
     const content = await ask(widgetCameras(list))
-    expect(content.title).toMatch(/^Favorites · \d+:\d\d [AP]M$/)
-    expect(content.below).toBe('')
-    expect(content.text1).toBe('I-5: Cam 1\nNB: Stop and go\nSB: Clear\n41°F · 1 alert')
-    expect(content.text2).toMatch(/^I-5: Cam 2\n/)
-    expect(content.wide1).toBe('I-5: Cam 1\nNB: Stop and go\nSB: Clear\n41°F')
-    expect(content.alerts).toBe('ALERT: I-5\nLane closed') // once, though both cameras have it
+    expect(content).toMatchObject({ name1: 'I-5: Cam 1', name2: 'I-5: Cam 2', below: '', only: '' })
+    expect(content.text1).toBe('NB: Stop and go\nSB: Clear\n41°F · 1 alert')
+    expect(content.facts1).toBe('41°F')
+    expect(content.wide1).toBe('Lane closed')
+    expect(content.wide2).toBe('Lane closed') // the only one, so both show it
+    // Traffic is only in the small view, and there is no header or time.
+    expect(content.facts1 + content.wide1).not.toMatch(/[NS]B:/)
+    expect(JSON.stringify(content)).not.toMatch(/Favorites|\d:\d\d [AP]M/)
     expect([content.img1, content.img2, content.img3, content.img4].every(Boolean)).toBe(true)
     expect(requests.filter((url) => url.endsWith('.jpg'))).toHaveLength(2)
   })
 
   it('writes out the alert below a single camera', async () => {
     const content = await ask(widgetCameras([camera(1, 'I-5 at MP 3: A Street With Quite a Long Name')]))
-    expect(content.text1).toMatch(/^I-5: A Street.*\.\.\.\nNB: Stop and go\nSB: Clear\n41°F$/)
+    expect(content.name1).toMatch(/^I-5: A Street/)
+    expect(measureTextWrap(content.name1, 320).lineCount).toBe(1)
+    expect(content.text1).toBe('NB: Stop and go\nSB: Clear\n41°F')
     expect(content.below).toBe('ALERT: Lane closed')
-    expect(content.alerts).toBe('ALERT:\nLane closed')
-    expect(content).toMatchObject({ text2: '', img3: '', img4: '' })
+    expect(content.only).toBe('Lane closed')
+    expect(content).toMatchObject({ name2: '', text2: '', wide1: '', wide2: '', img3: '', img4: '' })
     expect(content.img1 && content.img2).toBeTruthy()
   })
 
-  it('still answers without favorites, traffic data or a good request', async () => {
-    expect((await ask('[]')).text1).toMatch(/^No favorites yet/)
-    expect((await ask('{broken')).text1).toMatch(/^No favorites yet/)
-    expect((await ask('[null, 5]')).text1).toMatch(/^No favorites yet/)
-    expect(requests).toEqual([])
-    feedsDown = true
-    expect(await ask(widgetCameras([camera(1)]))).toMatchObject({ text1: 'I-5: Cam 1', below: 'Alerts unavailable', alerts: 'Alerts unavailable' })
+  it('has the sky beside a single camera only', async () => {
+    const pass = { MountainPassName: 'Test Pass I-5', Latitude: 47, Longitude: -122, WeatherCondition: 'Snow showers with patchy fog and strong wind gusts' }
+    FEEDS.GetMountainPassConditionsAsJson = [pass]
+    try {
+      const { text1 } = await ask(widgetCameras([camera(1)]))
+      expect(text1).toMatch(/^NB: Stop and go\nSB: Clear\n41°F\nSky: Snow.*\.\.\.$/)
+      expect(measureTextWrap(text1, 148).lineCount).toBe(4)
+      expect((await ask(widgetCameras([camera(1), camera(2)]))).text1).not.toContain('Sky')
+    } finally {
+      FEEDS.GetMountainPassConditionsAsJson = []
+    }
   })
 
-  it('fits alerts in ten lines, with room for both cameras', async () => {
-    const { alertText } = await import('../worker/src/widget')
-    const long = 'The right lane is closed for bridge work until further notice. '.repeat(6).trim()
-    const lines = (text: string) => measureTextWrap(text, 210).lineCount
-    const both = alertText([{ road: 'I-90', alerts: [long] }, { road: 'US 2', alerts: [`Also ${long}`] }])
-    expect(both).toMatch(/^ALERT: I-90\nThe right .*\.\.\.\nALERT: US 2\nAlso .*\.\.\.$/)
-    expect(lines(both)).toBeLessThanOrEqual(10)
-    const one = alertText([{ road: 'I-90', alerts: [long] }, { road: 'US 2', alerts: [] }])
-    expect(lines(one)).toBe(10)
-    expect(alertText([{ road: 'I-90', alerts: [] }])).toBe('')
+  it('still answers without favorites, traffic data or a good request', async () => {
+    expect((await ask('[]')).name1).toBe('Add favorites in Road View')
+    expect((await ask('{broken')).name1).toBe('Add favorites in Road View')
+    expect((await ask('[null, 5]')).name1).toBe('Add favorites in Road View')
+    expect(requests).toEqual([])
+    feedsDown = true
+    expect(await ask(widgetCameras([camera(1)]))).toMatchObject({ name1: 'I-5: Cam 1', text1: '', below: 'Alerts unavailable', only: 'Alerts unavailable' })
+  })
+
+  it('fits the expanded text in its lines, alerts first', async () => {
+    const { details } = await import('../worker/src/widget')
+    const long = 'The right lane is closed for bridge work until further notice. '.repeat(9).trim()
+    const lines = (text: string) => measureTextWrap(text, 368).lineCount
+    const pass = { alerts: [long, 'Second'], road: ['Road: Bare and dry'], sky: ['Sky: Clear'] }
+    expect(details(pass, '', 4)).toMatch(/^The right .*\.\.\.\nSecond$/) // a long one does not hide the next
+    expect(details({ ...pass, alerts: [long] }, '', 4)).toMatch(/^The right .*\.\.\.$/)
+    expect(lines(details(pass, '', 4))).toBe(4)
+    expect(lines(details(pass, '', 8))).toBeLessThanOrEqual(8)
+    expect(details({ ...pass, alerts: ['Chains advised'] }, '', 4)).toBe('Chains advised\nRoad: Bare and dry\nSky: Clear')
+    expect(details({ ...pass, alerts: [] }, 'No alerts nearby', 4)).toBe('No alerts nearby\nRoad: Bare and dry\nSky: Clear')
+    expect(Buffer.byteLength(details({ ...pass, alerts: [long, long] }, '', 8))).toBeLessThanOrEqual(512)
+  })
+
+  it('divides alerts so that none is left out for a repeated one', async () => {
+    const { divideAlerts } = await import('../worker/src/widget')
+    expect(divideAlerts(['1', '2'], ['1'])).toEqual([['2'], ['1']])
+    expect(divideAlerts(['1'], ['1', '2'])).toEqual([['1'], ['2']])
+    expect(divideAlerts(['1'], ['1'])).toEqual([['1'], ['1']])
+    expect(divideAlerts(['1', '2'], ['1', '2'])).toEqual([['1'], ['2']])
+    expect(divideAlerts(['1', '2', '3'], ['3', '4'])).toEqual([['1', '2'], ['4', '3']])
+    expect(divideAlerts(['1'], [])).toEqual([['1'], []])
+    // Every combination: each alert appears, and only with a camera that has it.
+    const sets = [...Array(16).keys()].map((n) => ['a', 'b', 'c', 'd'].filter((_, i) => n & (1 << i)))
+    for (const x of sets) for (const y of sets) {
+      const [one, two] = divideAlerts(x, y)
+      expect(new Set([...one, ...two])).toEqual(new Set([...x, ...y]))
+      expect(one.every((a) => x.includes(a)) && two.every((a) => y.includes(a))).toBe(true)
+      expect([!one.length, !two.length]).toEqual([!x.length, !y.length])
+    }
   })
 
   it('only fetches from camera hosts', async () => {

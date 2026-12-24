@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'public' / 'widget'
 ENDPOINT = 'https://roadview-proxy.roadview.workers.dev/widget'
 INTERVAL = 600  # seconds; see docs/WIDGET.md before lowering it
-FIELDS = ['title', 'text1', 'text2', 'wide1', 'wide2', 'below', 'alerts', 'img1', 'img2', 'img3', 'img4']
+FIELDS = ['name1', 'name2', 'text1', 'text2', 'below', 'facts1', 'facts2', 'wide1', 'wide2', 'only', 'img1', 'img2', 'img3', 'img4']
 
 
 def view(texts, images):
@@ -32,12 +32,19 @@ def view(texts, images):
     }
 
 
-pictures = [(f'img{i + 1}', 8 + 84 * (i % 2), 40 if i < 2 else 168) for i in range(4)]
-# Below is only filled for a single camera, when the second pictures are empty.
+# Each camera: a line with its name, and under it the picture with text beside it.
+TOP = (8, 148)
+pictures = [(f'img{i + 1}', 8 + 84 * (i % 2), TOP[i // 2] + 28) for i in range(4)]
+# Below and only are for a single camera, when the second camera's boxes are empty.
 card = view([
-    ('title', 8, 4, 336, 28), ('text1', 184, 36, 164, 112), ('text2', 184, 164, 164, 112), ('below', 8, 164, 336, 112)], pictures)
+    *((f'name{i + 1}', 8, y, 336, 28) for i, y in enumerate(TOP)),
+    *((f'text{i + 1}', 184, y + 28, 164, 112) for i, y in enumerate(TOP)),
+    ('below', 8, 148, 336, 112)], pictures)
 expanded = view([
-    ('title', 8, 4, 320, 28), ('wide1', 184, 36, 152, 112), ('wide2', 184, 164, 152, 112), ('alerts', 342, 4, 226, 280)], pictures)
+    *((f'name{i + 1}', 8, y, 336, 28) for i, y in enumerate(TOP)),
+    *((f'facts{i + 1}', 352, y, 216, 28) for i, y in enumerate(TOP)),
+    *((f'wide{i + 1}', 184, y + 28, 384, 112) for i, y in enumerate(TOP)),
+    ('only', 184, 36, 384, 224)], pictures)
 
 
 def sample(path):
@@ -54,13 +61,16 @@ first, second = sample(sys.argv[1]), sample(sys.argv[2])
 
 # Shown until the first live answer, at most 32 bytes per text.
 response = {
-    'title': 'Sample cameras',
-    'text1': 'I-5: Tacoma\nNB: Clear\n44°F',
-    'text2': 'I-90: Summit\nEB: Heavy\n29°F',
-    'wide1': 'I-5: Tacoma\nNB: Clear\n44°F',
-    'wide2': 'I-90: Summit\nEB: Heavy\n29°F',
+    'name1': 'I-5: Tacoma (sample)',
+    'name2': 'I-90: Summit (sample)',
+    'text1': 'NB: Clear\nSB: Heavy\n44°F',
+    'text2': 'EB: Heavy\n29°F · 1 alert',
     'below': '',
-    'alerts': 'ALERT: I-90\nChains advised',
+    'facts1': '44°F',
+    'facts2': '29°F · Wind: 12 mph',
+    'wide1': 'No alerts nearby',
+    'wide2': 'Chains advised',
+    'only': '',
     'img1': first[0],
     'img2': first[1],
     'img3': second[0],

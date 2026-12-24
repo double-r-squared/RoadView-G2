@@ -173,7 +173,7 @@ h2 { display: flex; align-items: center; gap: 8px; }
 .look-preview img { width: 100%; mix-blend-mode: multiply; }
 .slider { display: flex; align-items: center; gap: 12px; min-height: 40px; }
 .slider > span:first-child { width: 84px; }
-.slider > .dim { width: 24px; text-align: right; }
+.slider > .dim { width: 40px; text-align: right; }
 .slider input { flex: 1; min-width: 0; height: 32px; accent-color: var(--yellow); touch-action: pan-y; }
 :root[data-theme='light'] .slider input { accent-color: var(--text); }
 .look > .row { margin-left: -16px; width: calc(100% + 32px); }

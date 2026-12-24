@@ -1,10 +1,16 @@
 # Dashboard widget
 
 The widget shows one or two favorites on the glasses Dashboard: the first two, or
-those picked under Dashboard widget in the phone settings (`widgetChoice`). The expanded view adds their alerts, written out. Boxes
-cannot move, so the alert of a single camera has its own text box over the second
-camera's picture boxes, which are empty then. The expanded view leaves it out. None of the app's code runs there: the Even app requests data
-from our Worker and draws the answer.
+those picked under Dashboard widget in the phone settings (`widgetChoice`). Each
+has its name above the picture and text beside it. The small view has traffic,
+temperature and the number of alerts. The expanded view has no traffic: it shows
+temperature and wind beside the name, and the alerts and pass report beside the
+picture. Alerts are divided so that as many different ones as
+possible are written out (`divideAlerts()`); if both only have the same one, both show it. A single camera also has the sky in the small view. Boxes cannot move, so a single camera has its own text boxes (`below`,
+`only`) over the second camera's boxes, which are empty then.
+
+None of the app's code runs there: the Even app requests data from our Worker and
+draws the answer.
 
 1. `Store.saveWidget()` saves name, road, position and picture address of the
    favorites as `widgetCameras` (`src/widget.ts`), when the camera list loads and
@@ -37,7 +43,8 @@ views), `manifest.json` (request, bindings and sample content) and `icon.png`.
   the app's own requests and cover about 690 phones all day at 10 minutes. Past
   the limit both stop until midnight UTC. The interval is part of the package, so
   changing it takes a release.
-- The widget has no tap actions. The simulator cannot show it.
+- The widget has no tap actions and cannot scroll: the Even app cuts text off at the
+  end of its box, so the Worker shortens it with "...". The simulator cannot show it.
 
 ## Deploying the Worker
 

@@ -39,9 +39,13 @@ const RULE_W = 540
 const MAX_LISTEN_MS = 6_000
 const ANIMATION_MS = 100
 const MAX_TEXT = 1_000 // limit for a new text box
-const SETTLE_MS = 400 // wait for scrolling to stop before loading an image
+const SETTLE_MS = 400 // wait for scrolling to stop before getting a folder ready
+const LOAD_SETTLE_MS = 250 // the same before loading an image that is not ready
 const LOADING = 'Loading...'
-const BUFFER = [1, -1, 2] // neighbors whose pictures are made ready in advance
+// Neighbors whose pictures are made ready in advance, by distance in the
+// direction of scrolling. The wheel shows both sides, so those go first there.
+const BUFFER = { wheel: [1, -1, 2, 3], expanded: [1, 2, 3, -1] }
+const PRELOAD = [0, 1, -1] // what a folder shows when it opens
 
 // The preview is a wheel: the open camera in the middle, with the previous one
 // above and the next one below, dimmed and cut off by the edge of the display.
@@ -49,6 +53,22 @@ const BUFFER = [1, -1, 2] // neighbors whose pictures are made ready in advance
 // has the largest size allowed. The expanded picture is bigger and needs four.
 export const PREVIEW: TileGrid = { cols: 1, rows: 1, width: 288, height: 144 }
 const EXPANDED: TileGrid = { cols: 2, rows: 2, width: 192, height: 120 }
+const expandedGrids = new Map<number, TileGrid>()
+
+// The expanded picture at a percentage of its full size, always 8:5. Up to 60%
+// it fits in one image. The same size is always the same object, as pictures that
+// are ready are kept by grid.
+function expandedGrid(percent: number): TileGrid {
+  const size = Math.min(100, Math.max(25, percent))
+  let grid = expandedGrids.get(size)
+  if (!grid) {
+    const cols = size <= 60 ? 1 : 2
+    const width = Math.floor((EXPANDED.cols * EXPANDED.width * size) / 100 / cols / 8) * 8
+    grid = { cols, rows: cols, width, height: (width * 5) / 8 }
+    expandedGrids.set(size, grid)
+  }
+  return grid
+}
 const WHEEL_X = PANE_X + 3
 const WHEEL_Y = (H - PREVIEW.height) / 2
 const WHEEL_GAP = 6
@@ -61,8 +81,12 @@ const EXPANDED_Y = 36
 const ICON: ImageBox = { name: 'icon', x: 0, y: 6, w: 20, h: 20 } // left of the group name
 const ICON_SIZE = 18
 const TEMP_W = 80
-const SIDE_X = EXPANDED.cols * EXPANDED.width + 4
-const INFO = { x: SIDE_X, y: EXPANDED_Y - PAD, w: W - SIDE_X, h: H - EXPANDED_Y + PAD }
+
+// The text beside the expanded picture.
+function infoArea(grid: TileGrid) {
+  const x = grid.cols * grid.width + 4
+  return { x, y: EXPANDED_Y - PAD, w: W - x, h: H - EXPANDED_Y + PAD }
+}
 
 const FAVORITES = 'Favorites'
 const SEARCH = 'Search'
@@ -102,6 +126,7 @@ export class Hud {
   private lastLook!: PictureLook
   private lastConditions: unknown = null
   private note = '' // text over the picture
+  private direction = 1 // last scroll: 1 down, -1 up
   // Pictures ready to send, kept as long as their snapshot is.
   private ready = new WeakMap<Snapshot, Map<TileGrid, number[][]>>()
   private loadID = 0 // changes whenever the wanted image changes
@@ -184,7 +209,8 @@ export class Hud {
     if (type === 'back') return view === 'list' ? this.showFolders() : this.showList(folder, index)
     const cameras = this.cameras(screen.folder)
     if (cameras.length < 2) return
-    this.select(screen, wrap(screen.index + (type === 'down' ? 1 : -1), cameras.length))
+    this.direction = type === 'down' ? 1 : -1
+    this.select(screen, wrap(screen.index + this.direction, cameras.length))
   }
 
   // Changes the open camera on the page that is already there. A new page would
@@ -196,7 +222,8 @@ export class Hud {
     this.openID = this.cameras(folder)[index].cameraID
     this.onShow(this.openID)
     const info = this.cameraInfo()
-    if (info.text !== this.info.text && !fitsBox(this.info.text, INFO.w - PAD * 2, INFO.h - PAD * 2)) {
+    const area = infoArea(this.grid!)
+    if (info.text !== this.info.text && !fitsBox(this.info.text, area.w - PAD * 2, area.h - PAD * 2)) {
       return this.showCameras(folder, index, view, true)
     }
     this.showInfo(info)
@@ -229,11 +256,36 @@ export class Hud {
         this.box('clock', 476, 248, 100, 40, this.clockText()),
       ],
     })
+    this.preloadFolder()
   }
 
   private updateFolders(): void {
     this.updateNav(this.folders().map((f) => f.name), this.folderIndex, NAV_W)
     this.display.text('preview', this.folderPreview())
+    this.preloadFolder()
+  }
+
+  // Once scrolling stops on a folder, makes its first pictures ready, so opening
+  // it only has to send them.
+  private preloadFolder(): void {
+    clearTimeout(this.settleTimer)
+    const cameras = this.folders()[this.folderIndex]?.cameras ?? []
+    if (!cameras.length) return
+    const id = ++this.loadID
+    this.settleTimer = setTimeout(async () => {
+      this.fetchAhead(cameras, 0, PRELOAD)
+      for (const step of PRELOAD) {
+        if (id !== this.loadID) return
+        const camera = cameras[wrap(step, cameras.length)]
+        // A failure is reported when the folder is opened.
+        if (!this.readyTiles(camera, PREVIEW)) await this.prepare(camera, PREVIEW).catch(() => {})
+      }
+    }, SETTLE_MS)
+  }
+
+  // Starts these downloads together. Whoever needs one of them joins it.
+  private fetchAhead(cameras: CameraEntry[], index: number, steps: number[]): void {
+    for (const step of steps) fetchSnapshot(cameras[wrap(index + step, cameras.length)].imageURL).catch(() => {})
   }
 
   // Favorites with nothing in it cannot be opened, so show why instead.
@@ -362,20 +414,21 @@ export class Hud {
     const row = this.folders().findIndex((f) => f.name === folder)
     if (row >= 0) this.folderIndex = row
     this.openID = this.cameras(folder)[index].cameraID
-    this.enter({ name: 'cameras', folder, index, view }, view === 'expanded' ? EXPANDED : PREVIEW)
+    this.enter({ name: 'cameras', folder, index, view }, view === 'expanded' ? this.expandedGrid : PREVIEW)
     const info = this.info = this.cameraInfo()
     // A picture that is ready replaces the old one directly.
     const note = this.note = this.readyTiles(this.cameras(folder)[index], this.grid!) ? '' : LOADING
     if (view === 'expanded') {
+      const area = infoArea(this.grid!)
       this.show({
         capture: 'info',
         text: [
           { ...this.headingBox(this.cameraHeader(), W), x: 2, w: W - TEMP_W - 2, y: 2, h: HEADING_H - 2, padding: 0 },
           this.temperatureBox(),
-          this.box('note', 0, EXPANDED_Y, SIDE_X - 4, 60, note),
-          this.box('info', INFO.x, INFO.y, INFO.w, INFO.h, info.text),
+          this.box('note', 0, EXPANDED_Y, area.x - 4, 60, note),
+          this.box('info', area.x, area.y, area.w, area.h, info.text),
         ],
-        images: tileBoxes(EXPANDED, 0, EXPANDED_Y),
+        images: tileBoxes(this.grid!, 0, EXPANDED_Y),
       })
     } else {
       const icon = this.store.options.icons ? this.iconFor(folder) : null
@@ -398,7 +451,7 @@ export class Hud {
       })
       if (icon) void this.drawIcon(folder, icon)
     }
-    if (scrolling && note) this.settleTimer = setTimeout(() => this.loadImage(), SETTLE_MS)
+    if (scrolling && note) this.settleTimer = setTimeout(() => this.loadImage(), LOAD_SETTLE_MS)
     else this.loadImage()
   }
 
@@ -486,16 +539,16 @@ export class Hud {
   // ─── Images ────────────────────────────────────────────────────────────────
 
   // The selection moved. A picture from the buffer is sent right away; others
-  // load when scrolling stops. The preview is never blanked, only replaced.
+  // load when scrolling stops, or now if only the conversion is left. The old
+  // picture is never blanked: that would send as many tiles as the new one needs.
   private changeImage(): void {
     if (this.screen.name !== 'cameras' || !this.grid) return
     const camera = this.cameras(this.screen.folder)[this.screen.index]
-    if (this.readyTiles(camera, this.grid)) return this.loadImage()
+    if (cachedSnapshot(camera.imageURL)) return this.loadImage()
     this.loadID++
-    if (this.grid === EXPANDED) this.clearTiles(this.loadID)
     this.updateCamera(LOADING)
     clearTimeout(this.settleTimer)
-    this.settleTimer = setTimeout(() => this.loadImage(), SETTLE_MS)
+    this.settleTimer = setTimeout(() => this.loadImage(), LOAD_SETTLE_MS)
   }
 
   private clearTiles(id: number): void {
@@ -513,25 +566,34 @@ export class Hud {
     this.store.refreshConditions(fresh)
     const camera = this.cameras(this.screen.folder)[this.screen.index]
     void this.loadCamera(++this.loadID, camera, fresh)
+    this.fetchAhead(this.cameras(this.screen.folder), this.screen.index, this.bufferSteps(this.grid!))
   }
 
   private async loadCamera(id: number, camera: CameraEntry, fresh: boolean): Promise<void> {
     const grid = this.grid!
-    if (fresh && grid === EXPANDED) this.display.text('header', 'Refreshing...')
+    if (fresh && grid !== PREVIEW) this.display.text('header', 'Refreshing...')
     try {
       const tiles = (!fresh && this.readyTiles(camera, grid)) || await this.prepare(camera, grid, fresh)
       if (id !== this.loadID) return
-      if (grid === EXPANDED) this.display.text('header', this.cameraHeader())
+      if (grid !== PREVIEW) this.display.text('header', this.cameraHeader())
       this.updateCamera('')
       tiles.slice(0, grid.cols * grid.rows).forEach((png, i) => this.display.image(`tile-${i}`, png))
     } catch (err) {
       if (id !== this.loadID) return
       log(`[hud] ${camera.title}: ${errorText(err)}`)
       this.clearTiles(id)
-      if (grid === EXPANDED) this.display.text('header', this.cameraHeader())
+      if (grid !== PREVIEW) this.display.text('header', this.cameraHeader())
       this.updateCamera(errorText(err))
     }
     void this.fillBuffer(id, grid)
+  }
+
+  private get expandedGrid(): TileGrid {
+    return expandedGrid(this.store.options.size)
+  }
+
+  private bufferSteps(grid: TileGrid): number[] {
+    return (grid === PREVIEW ? BUFFER.wheel : BUFFER.expanded).map((step) => step * this.direction)
   }
 
   private readyTiles(camera: CameraEntry, grid: TileGrid): number[][] | undefined {
@@ -550,19 +612,19 @@ export class Hud {
   }
 
   // The glasses cannot hold hidden pictures: stacked images can only change
-  // order with a new page, which clears them. So the next two and the previous
-  // one wait here, fetched and converted, and only have to be sent. Each is kept
+  // order with a new page, which clears them. So the next three and the
+  // previous one wait here, fetched and converted, and only have to be sent. Each is kept
   // in both sizes, starting with the ones visible in the wheel.
   private async fillBuffer(id: number, grid: TileGrid): Promise<void> {
     if (this.screen.name !== 'cameras') return
     const { folder, index } = this.screen
     const cameras = this.cameras(folder)
-    const other = grid === PREVIEW ? EXPANDED : PREVIEW
+    const other = grid === PREVIEW ? this.expandedGrid : PREVIEW
+    const steps = this.bufferSteps(grid)
     const wanted: [number, TileGrid][] = [
-      ...(grid === EXPANDED ? [[0, other] as [number, TileGrid]] : []),
-      ...BUFFER.map((step): [number, TileGrid] => [step, grid]),
-      ...(grid === PREVIEW ? [[0, other] as [number, TileGrid]] : []),
-      ...BUFFER.map((step): [number, TileGrid] => [step, other]),
+      ...steps.map((step): [number, TileGrid] => [step, grid]),
+      [0, other],
+      ...steps.map((step): [number, TileGrid] => [step, other]),
     ]
     const strips = grid === PREVIEW && this.store.options.carousel && cameras.length > 1 ? STRIPS : []
     // With two cameras, the previous and the next one are the same.
@@ -655,8 +717,10 @@ export class Hud {
     this.lastConditions = this.store.conditionData
     const { options } = this.store
     const lookChanged = this.store.look !== this.lastLook
-    const boxesChanged = options.carousel !== this.lastOptions.carousel || options.icons !== this.lastOptions.icons
+    const changed = (...keys: (keyof GlassesOptions)[]) => keys.some((key) => options[key] !== this.lastOptions[key])
+    const boxesChanged = this.screen.name === 'cameras' && this.screen.view === 'expanded' ? changed('size') : changed('carousel', 'icons')
     if (lookChanged) this.ready = new WeakMap()
+    if (changed('size')) log(`[hud] Full view ${options.size}%`)
     this.lastOptions = options
     this.lastLook = this.store.look
     const { screen } = this
@@ -684,7 +748,7 @@ export class Hud {
       return this.select(screen, index)
     }
     if (favoritesChanged && screen.view === 'expanded') this.display.text('header', this.cameraHeader())
-    if (boxesChanged && screen.view !== 'expanded') return this.showCameras(screen.folder, screen.index, screen.view)
+    if (boxesChanged) return this.showCameras(screen.folder, screen.index, screen.view)
     if (lookChanged) this.loadImage() // sent over the old one
     if (conditionsChanged) this.updateInfo()
   }

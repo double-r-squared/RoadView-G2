@@ -12,32 +12,35 @@ export interface WidgetEnv {
 }
 
 export interface WidgetContent {
-  title: string
-  text1: string // beside the first picture
+  name1: string // above the first picture
+  name2: string
+  text1: string // small view, beside the picture: traffic, temperature and number of alerts
   text2: string
-  wide1: string // the same in the expanded view, which has the alerts instead of their number
+  below: string // small view: the alert of a single camera, where the second one would be
+  facts1: string // expanded view, beside the name: temperature and wind
+  facts2: string
+  wide1: string // expanded view, beside the picture: alerts, road and sky
   wide2: string
-  below: string // the alert of a single camera, where the second one would be
-  alerts: string // written out in the expanded view
+  only: string // the same for a single camera, down to the bottom
   img1: string // left half of the first picture
   img2: string
   img3: string
   img4: string
 }
 
-const NAME_W = 156
-const WIDE_NAME_W = 144
-const BELOW_W = 320
-const BELOW_LINES = 4
-const ALERTS_W = 210 // the box is 226 wide; the glasses may wrap a little earlier
-const ALERTS_LINES = 10
-const MAX_ALERTS_BYTES = 512 // per text
+// Widths to fill. The boxes are 16 wider, as the glasses may wrap a little earlier.
+const NAME_W = 320
+const BESIDE_W = 148
+const WIDE_W = 368
+const BELOW_LINES = 4 // also beside a picture
+const ONLY_LINES = 8
+const MAX_BYTES = 512 // per text
 const MAX_PICTURE_BYTES = 1_000_000
 const TIMEOUT_MS = 8_000 // the Even app gives up after 15 seconds
 const FEED_TTL_S = 180
 const PICTURE_TTL_S = 60
 
-const EMPTY = 'No favorites yet.\nAdd one in\nRoad View.'
+const EMPTY = 'Add favorites in Road View'
 
 const text = (value: unknown, length: number) => (typeof value === 'string' ? value.slice(0, length) : '')
 
@@ -122,17 +125,10 @@ function nearby(camera: WidgetCamera, all: ConditionData, now: number): Conditio
 
 const count = (alerts: number) => (alerts ? `${alerts} alert${alerts === 1 ? '' : 's'}` : '')
 
-// Beside a picture, in four lines: name (more lines when there is room), up to
-// two directions, then temperature and number of alerts.
-function cameraText(camera: WidgetCamera, near: Conditions | null, alerts: string, width: number): string {
-  const facts = [...(near?.traffic.slice(0, 2) ?? []), [near?.temperature, alerts].filter(Boolean).join(' · ')].filter(Boolean)
-  return [shorten(camera.name, 4 - facts.length, width), ...facts].join('\n')
-}
-
-const lineCount = (value: string, width = ALERTS_W) => measureTextWrap(value, width).lineCount
+const lineCount = (value: string, width: number) => measureTextWrap(value, width).lineCount
 
 // Whole words, ending in "..." when it does not fit.
-function shorten(value: string, lines: number, width = ALERTS_W): string {
+function shorten(value: string, lines: number, width: number): string {
   if (lineCount(value, width) <= lines) return value
   const words = value.split(' ')
   const cut = () => `${words.join(' ').replace(/[.,;:]+$/, '')}...`
@@ -140,26 +136,38 @@ function shorten(value: string, lines: number, width = ALERTS_W): string {
   return cut()
 }
 
-// The nearest alert of each camera first, then their other ones. Alerts that
-// both cameras share appear once.
-export function alertText(cameras: readonly { road: string; alerts: readonly string[] }[]): string {
-  const byText = new Map<string, string>()
-  const most = Math.max(0, ...cameras.map((c) => c.alerts.length))
-  for (let i = 0; i < most; i++) {
-    for (const { road, alerts } of cameras) if (alerts[i] && !byText.has(alerts[i])) byText.set(alerts[i], road)
-  }
-  let left = ALERTS_LINES
+// Divides alerts between two cameras so that as many different ones as possible
+// are shown. Each keeps those that only it has. A shared one goes to the camera
+// with fewer so far. A camera left with none shows the shared ones as well.
+export function divideAlerts(first: string[], second: string[]): [string[], string[]] {
+  const lists: [string[], string[]] = [first.filter((a) => !second.includes(a)), second.filter((a) => !first.includes(a))]
+  for (const alert of first) if (second.includes(alert)) lists[lists[1].length < lists[0].length ? 1 : 0].push(alert)
+  return [lists[0].length ? lists[0] : first, lists[1].length ? lists[1] : second]
+}
+
+// Alerts first, then the pass report, as far as they fit. A long alert leaves
+// two lines for each one after it, so it cannot hide them.
+export function details(near: Pick<Conditions, 'alerts' | 'road' | 'sky'> | null, noAlerts: string, lines: number): string {
   const blocks: string[] = []
-  const list = [...byText]
-  for (const [i, [alert, road]] of list.entries()) {
-    if (left < 3) break
-    // Leave room for the second alert: its heading and up to three lines.
-    const reserve = i === 0 && list.length > 1 ? Math.min(3, lineCount(list[1][0])) + 1 : 0
-    const block = `ALERT:${cameras.length > 1 ? ` ${road}` : ''}\n${shorten(alert, left - 1 - reserve)}`
-    if (new TextEncoder().encode([...blocks, block].join('\n')).length > MAX_ALERTS_BYTES) break
+  let left = lines
+  const add = (block: string) => {
+    if (new TextEncoder().encode([...blocks, block].join('\n')).length > MAX_BYTES) return
     blocks.push(block)
-    left -= lineCount(block)
+    left -= lineCount(block, WIDE_W)
   }
+  let waiting = 0 // lines kept for the alerts that are still to come
+  const least = (alert: string) => Math.min(2, lineCount(alert, WIDE_W))
+  const alerts = (near?.alerts ?? []).filter((alert) => {
+    if (waiting + least(alert) > lines) return false
+    waiting += least(alert)
+    return true
+  })
+  if (!near?.alerts.length) add(noAlerts)
+  for (const alert of alerts) {
+    waiting -= least(alert)
+    add(shorten(alert, left - waiting, WIDE_W))
+  }
+  for (const fact of [...(near?.road ?? []), ...(near?.sky ?? [])]) if (left >= 1) add(shorten(fact, left, WIDE_W))
   return blocks.join('\n')
 }
 
@@ -168,22 +176,36 @@ export async function widgetContent(raw: string, env: WidgetEnv, now = Date.now(
   const [data, first, second] = await Promise.all([
     cameras.length ? loadFeeds(env.WSDOT_CODE) : feeds, picture(cameras[0]?.url, env.convert), picture(cameras[1]?.url, env.convert),
   ])
-  const time = new Date(now).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' })
   const near = cameras.map((camera) => nearby(camera, data, now))
   const two = cameras.length > 1
-  const nearest = near[0]?.alerts[0]
   const noAlerts = alertsKnown ? 'No alerts nearby' : 'Alerts unavailable'
-  // A single alert is written out below a single camera, so it is not counted.
-  const counts = near.map((n) => (two || (n?.alerts.length ?? 0) > 1 ? count(n?.alerts.length ?? 0) : ''))
-  const alerts = alertText(cameras.map(({ road }, i) => ({ road, alerts: near[i]?.alerts ?? [] })))
+  const name = (i: number) => (cameras[i] ? shorten(cameras[i].name, 1, NAME_W) : '')
+  const facts = (...list: (string | undefined)[]) => list.filter(Boolean).join(' · ')
+  const beside = (i: number) => {
+    const alerts = near[i]?.alerts.length ?? 0
+    // A single alert is written out below a single camera, so it is not counted.
+    const lines = [...(near[i]?.traffic.slice(0, 2) ?? []), facts(near[i]?.temperature, two || alerts > 1 ? count(alerts) : '')].filter(Boolean)
+    const sky = two ? undefined : near[i]?.sky[0]
+    return [...lines, ...(sky ? [shorten(sky, BELOW_LINES - lines.length, BESIDE_W)] : [])].join('\n')
+  }
+  const divided = divideAlerts(near[0]?.alerts ?? [], near[1]?.alerts ?? [])
+  const wide = (i: number) => {
+    const known = near[i]
+    return two ? details(known && { ...known, alerts: divided[i] }, noAlerts, BELOW_LINES) : ''
+  }
+  const nearest = near[0]?.alerts[0]
+  const single = cameras.length === 1
   return {
-    title: cameras.length ? `Favorites · ${time}` : 'Road View',
-    text1: cameras.length ? cameraText(cameras[0], near[0], counts[0], NAME_W) : EMPTY,
-    text2: two ? cameraText(cameras[1], near[1], counts[1], NAME_W) : '',
-    wide1: cameras.length ? cameraText(cameras[0], near[0], '', WIDE_NAME_W) : EMPTY,
-    wide2: two ? cameraText(cameras[1], near[1], '', WIDE_NAME_W) : '',
-    below: two || !cameras.length ? '' : nearest ? shorten(`ALERT: ${nearest}`, BELOW_LINES, BELOW_W) : noAlerts,
-    alerts: alerts || (cameras.length ? noAlerts : ''),
+    name1: name(0) || EMPTY,
+    name2: name(1),
+    text1: beside(0),
+    text2: beside(1),
+    below: !single ? '' : nearest ? shorten(`ALERT: ${nearest}`, BELOW_LINES, NAME_W) : noAlerts,
+    facts1: facts(near[0]?.temperature, near[0]?.wind[0]),
+    facts2: facts(near[1]?.temperature, near[1]?.wind[0]),
+    wide1: wide(0),
+    wide2: wide(1),
+    only: single ? details(near[0], noAlerts, ONLY_LINES) : '',
     img1: first[0],
     img2: first[1],
     img3: second[0],

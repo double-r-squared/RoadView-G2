@@ -173,6 +173,7 @@ export class Display {
       run: async () => {
         if (same(this.shown.get(name), png)) return
         this.shown.delete(name) // unknown if this fails
+        const start = Date.now()
         const result = await withTimeout(this.bridge.updateImageRawData(new ImageRawDataUpdate({
           containerID: id,
           containerName: name,
@@ -180,6 +181,7 @@ export class Display {
         })))
         if (!ImageRawDataUpdateResult.isSuccess(result)) throw new Error(`Image was rejected: ${result}`)
         this.shown.set(name, png)
+        log(`[display] ${name}: ${(png.length / 1024).toFixed(1)} KB in ${Date.now() - start} ms`)
       },
     })
   }

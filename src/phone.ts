@@ -25,7 +25,7 @@ import { inWashington, project } from './map/geometry'
 import { RoadMap } from './map/road-map'
 import { searchRoads } from './search'
 import type { Store } from './store'
-import { DEFAULT_LOOK, errorText, type CameraEntry, type GlassesOptions, type PictureLook, type Road, type Theme } from './types'
+import { DEFAULT_LOOK, errorText, type CameraEntry, type PictureLook, type Road, type Theme } from './types'
 
 export interface GlassesLink {
   connected: boolean
@@ -573,13 +573,24 @@ export class PhoneUI {
       input.addEventListener('change', () => store.setLook({ ...draft }))
       return el('label', 'slider', el('span', '', label), input, value)
     }
-    const changed = (Object.keys(DEFAULT_LOOK) as (keyof PictureLook)[]).some((key) => store.look[key] !== DEFAULT_LOOK[key])
-    const reset = button('button muted', () => store.setLook(DEFAULT_LOOK), 'Reset')
+    const size = el('input', '') as HTMLInputElement
+    Object.assign(size, { type: 'range', id: 'full-view-size', min: '25', max: '100', step: '5' })
+    size.value = String(store.options.size)
+    const percent = el('span', 'dim', `${size.value}%`)
+    size.addEventListener('input', () => { percent.textContent = `${size.value}%` })
+    size.addEventListener('change', () => store.setOption('size', Number(size.value)))
+    const changed = store.options.size !== 100 || (Object.keys(DEFAULT_LOOK) as (keyof PictureLook)[]).some((key) => store.look[key] !== DEFAULT_LOOK[key])
+    const reset = button('button muted', () => {
+      store.setLook(DEFAULT_LOOK)
+      store.setOption('size', 100)
+    }, 'Reset')
     reset.disabled = !changed
     void this.previewLook(draft)
     return el('section', 'card look',
       this.cardTitle('Picture on glasses'), this.lookPreview,
       slider('contrast', 'Contrast'), slider('brightness', 'Brightness'), slider('sharpness', 'Sharpness'),
+      el('label', 'slider', el('span', '', 'Full view'), size, percent),
+      el('p', 'dim', 'Full view sets the size of an opened picture. Smaller ones are quicker to send.'),
       reset)
   }
 
@@ -616,7 +627,7 @@ export class PhoneUI {
       this.switchRow('show-location', 'My location', this.locationText, store.showLocation, () => store.setShowLocation(!store.showLocation)))
   }
 
-  private optionRow(key: keyof GlassesOptions, title: string, detail: string, disabled = false): HTMLElement {
+  private optionRow(key: 'carousel' | 'icons', title: string, detail: string, disabled = false): HTMLElement {
     const on = this.store.options[key]
     return this.switchRow(`option-${key}`, title, el('span', 'dim', detail), on, () => this.store.setOption(key, !on), disabled)
   }

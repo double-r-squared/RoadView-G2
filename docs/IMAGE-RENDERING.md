@@ -56,6 +56,8 @@ rounded corners, then cuts the grid row by row into separate PNG tiles. See
 | Cameras preview, open camera | 1 image | 288x144 | 288x144 |
 | Cameras preview, previous and next | 2 images | 288x66 | 288x66 each, from 45% brightness beside the open camera to black at the display's edge (`renderWheel()`) |
 | Cameras expanded | 2x2 | 192x120 | 384x240 |
+| Cameras expanded, Full view slider at 65 to 95% | 2x2 | 120x75 to 176x110 | 240x150 to 352x220 |
+| Cameras expanded, Full view slider at 25 to 60% | 1 image | 96x60 to 224x140 | the same |
 
 ## Adjustable look
 
@@ -67,20 +69,28 @@ sends the open picture again.
 
 ## Buffer
 
-After a picture is shown, the next two and the previous one are fetched and
-converted to tiles, one at a time (`fillBuffer()` in `src/hud/hud.ts`). All four
+After a picture is shown, the next three in the direction of scrolling and the
+previous one are fetched and
+converted to tiles, one at a time (`fillBuffer()` in `src/hud/hud.ts`). All five
 are kept in both sizes, so expanding does not wait either. Moving to
-a ready camera sends its picture at once, without the 400 ms settle delay or
+a ready camera sends its picture at once, without the 250 ms settle delay or
 blanking the old one. Ready tiles last as long as their snapshot (60 s).
+
+The downloads for these run together. On the folder list, the first camera of the
+highlighted folder and its two neighbors are made ready once scrolling stops for
+400 ms (`preloadFolder()`), so opening it only has to send them. Sending goes one
+picture at a time; the debug log shows how long each took (`[display] tile-0`).
 
 The buffer lives on the phone because the glasses cannot hold hidden pictures:
 `zOrderIndex` can only be set by create or rebuild, and a rebuild clears images.
 
 ## Refresh and clear behavior
 
-- Changing camera clears the old tiles immediately with `blankTile` so the
-  previous camera never sits under a new title, then waits 400 ms of scroll
-  settling before loading.
+- Changing to a camera that is not ready shows `Loading...` and keeps the old
+  picture until the new one replaces it. Blanking it would send as many tiles over
+  Bluetooth as the new picture needs. Loading waits for 250 ms without scrolling.
+- Size after LZ4, averaged over 37 pictures: expanded 26.5 KB, preview 12.4 KB and
+  3.3 KB for each of its strips. Without dithering the expanded one is 23.2 KB.
 - Menu Refresh calls `fetchSnapshot(url, true)` and updates the shown snapshot
   time; the fresh snapshot replaces the cached entry.
 - Errors clear the tiles, log `[hud] <title>: <message>`, and show the error in

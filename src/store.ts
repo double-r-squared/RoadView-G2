@@ -20,7 +20,7 @@ function parseIDs(raw: string): number[] {
   }
 }
 
-const DEFAULT_OPTIONS: GlassesOptions = { carousel: true, icons: false }
+const DEFAULT_OPTIONS: GlassesOptions = { carousel: true, icons: false, size: 100 }
 
 // Saved settings over the defaults, leaving out anything of the wrong type.
 function parseSettings<T extends object>(raw: string, defaults: T): T {
@@ -221,8 +221,8 @@ export class Store {
     this.changed()
   }
 
-  setOption(key: keyof GlassesOptions, on: boolean): void {
-    this.options = { ...this.options, [key]: on }
+  setOption<K extends keyof GlassesOptions>(key: K, value: GlassesOptions[K]): void {
+    this.options = { ...this.options, [key]: value }
     this.save('glassesOptions', JSON.stringify(this.options))
     this.changed()
   }
