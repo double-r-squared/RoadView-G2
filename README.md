@@ -46,13 +46,29 @@ It runs inside the Even Realities app: the phone manages your cameras, and the
 All screenshots use the built-in demo: real cameras with saved sample
 conditions.
 
-| Folders | Cameras |
-| --- | --- |
-| ![Folder list on the glasses](screenshots/glasses-roads.png) | ![Camera carousel on the glasses](screenshots/glasses-cameras.png) |
+### Glasses
 
-| Favorites | Open camera |
-| --- | --- |
-| ![Favorites on the glasses](screenshots/glasses-favorites.png) | ![Expanded camera with conditions on the glasses](screenshots/glasses-expanded.png) |
+**Open camera**
+
+![Open camera with road conditions and an alert on the glasses](listing/1-open-camera.png)
+
+**Camera list**
+
+![Camera list and carousel on the glasses](listing/2-camera-list.png)
+
+**Favorites**
+
+![Favorites on the glasses](listing/3-favorites.png)
+
+**Traffic and alerts**
+
+![Camera with traffic and a long alert on the glasses](listing/4-alerts.png)
+
+**Roads**
+
+![Road list on the glasses](listing/5-roads.png)
+
+### Phone
 
 | Roads and search | Road map | Settings |
 | --- | --- | --- |
