@@ -7,7 +7,7 @@ export const ALLOWED_HOSTS: ReadonlySet<string> = new Set([
   'cam.pangbornairport.com',
   'w28webcam.blob.core.windows.net',
   'flyykm.com',
-  'assets2.webcam.io',
+  'webcam.io',
   'www.nps.gov',
   'sunmountainlodge.com',
   'www.seattle.gov',
@@ -25,5 +25,7 @@ export function parseAllowedTarget(raw: string): URL | null {
   }
   const plain = (url.protocol === 'https:' || url.protocol === 'http:')
     && url.port === '' && url.username === '' && url.password === ''
-  return plain && ALLOWED_HOSTS.has(url.hostname) ? url : null
+  // webcam.io spreads its pictures over numbered servers.
+  const allowed = ALLOWED_HOSTS.has(url.hostname) || url.hostname.endsWith('.webcam.io')
+  return plain && allowed ? url : null
 }

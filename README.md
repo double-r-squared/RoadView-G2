@@ -50,13 +50,13 @@ conditions.
 | --- | --- |
 | ![Folder list on the glasses](screenshots/glasses-roads.png) | ![Camera carousel on the glasses](screenshots/glasses-cameras.png) |
 
-| Favorites | Expanded |
+| Favorites | Open camera |
 | --- | --- |
 | ![Favorites on the glasses](screenshots/glasses-favorites.png) | ![Expanded camera with conditions on the glasses](screenshots/glasses-expanded.png) |
 
-| Roads and search | Camera | Settings |
+| Roads and search | Road map | Settings |
 | --- | --- | --- |
-| ![Road list and search on the phone](screenshots/phone-roads.png) | ![Camera with traffic and alerts on the phone](screenshots/phone-camera.png) | ![Settings on the phone](screenshots/phone-settings.png) |
+| ![Road list and search on the phone](screenshots/phone-roads.png) | ![Road map with cameras on the phone](screenshots/phone-map.png) | ![Settings on the phone](screenshots/phone-settings.png) |
 
 ## On the glasses
 
@@ -66,7 +66,7 @@ Scroll to move, tap to go deeper, double-tap to go back.
 | --- | --- | --- |
 | **Folders** | Favorites, then every road, with a summary on the right | Opens the folder |
 | **Cameras** | The camera list, the carousel, and conditions beside the picture | Opens the camera |
-| **Expanded** | A 384 × 240 picture with all conditions as text; ★ marks a favorite | Saves it to Favorites, or removes it |
+| **Open camera** | A 384 × 240 picture with all conditions as text; ★ marks a favorite | Saves it to Favorites, or removes it |
 
 When the expanded text is longer than the screen, scrolling moves through it
 first and then on to the next camera. The menu has **Refresh** and
@@ -79,8 +79,9 @@ first and then on to the next camera. The menu has **Refresh** and
   the arrows; long roads can be dragged. The glasses icon opens the camera there,
   and is yellow while the glasses show it.
 - **Favorites and search:** the live picture with traffic, weather and alerts.
-- **Settings:** your WSDOT access code (with a copy button), the glasses connection and battery, how
-  things look on the glasses, your location on the map, and a debug log.
+- **Settings:** your WSDOT access code (with a copy button), the glasses connection
+  and battery, how things look on the glasses, your location on the map, and a
+  debug log.
 
 Your access code, favorites and settings are saved on your phone.
 
@@ -119,6 +120,7 @@ npx evenhub promote <version> --to beta
 ```
 
 Public release happens in the [Even Hub portal](https://hub.evenrealities.com).
+The listing text, screenshots and privacy policy are in [`listing/`](listing/listing.md).
 
 ## Documentation
 
@@ -129,4 +131,5 @@ Public release happens in the [Even Hub portal](https://hub.evenrealities.com).
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — open work
 
 Camera images and road data come from the Washington State Department of
-Transportation, and the coastline and lakes from the US Census Bureau. Road View is not affiliated with WSDOT.
+Transportation, and the coastline and lakes from the US Census Bureau. Road
+View is not affiliated with WSDOT.
