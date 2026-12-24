@@ -31,9 +31,11 @@ one yellow action color, and pixel icons from even-toolkit under MIT.
 - **My location** (off by default) uses `LocationWatcher` (`src/location.ts`) while a
   road map or Settings is open. It is never saved, logged or sent, and nothing is
   drawn outside Washington. In development `?at=47.6,-122.3` stands in for it.
-- **Picture on glasses** changes `PictureLook`: contrast, brightness and
-  sharpness. The preview draws what the glasses get; they are updated when a
-  slider is released.
+- **Picture on glasses** changes `PictureLook` (contrast, brightness, sharpness and
+  edge fade) and how much of the carousel shows. The preview draws what the glasses
+  get; they are updated when a slider is released. **Sizing** has the Preview and
+  Full view sizes. Each card has its own Reset, and an info button that shows or
+  hides its explanation (`explainedTitle()`).
 - The road page is as tall as the screen; only the road list or search results
   scroll (`.scroll`), so search, Refresh and Favorites stay in view.
 - Phone layout: centered column max 560 px, sticky `.page-header` with back
@@ -71,7 +73,7 @@ one yellow action color, and pixel icons from even-toolkit under MIT.
 ## Glasses HUD layout
 
 Navigation is **Folders** (Favorites first, then every road) -> **Cameras**
-(list with a live preview) -> the same camera **expanded** (232x144 image with
+(list with a live preview) -> the same camera **expanded** (384x240 picture with
 a text column on the right). Favorites is a folder like any other; an empty
 Favorites folder does not open. While a favorite is expanded that list is kept as
 it was (`keptFavorites`), so a removed camera stays open and can be saved again;
@@ -134,9 +136,9 @@ Two switches in the phone settings change this screen right away
 | --- | --- | --- | --- |
 | `temp` | text | 496,0,80,31 | Temperature, right-aligned. |
 | `header` | text | 2,2,494,29 | `★ <road> · <camera name>` (`☆` when it is not a favorite) in line with the picture's left edge. Says `Refreshing...` during a refresh. |
-| `picture` | image | 0,36,232,144 | The picture, never split. |
-| `note` | text | 0,36,232,60 | Loading or error text; empty once the picture is shown. No time: WSDOT prints it on the picture. |
-| `info` | text | 236,30,340,258 | All conditions: one field per line, then each alert after a blank line, with `ALERT:` on its own line. Captures input when not empty. |
+| `picture`, `picture2`-`picture4` | image | 0,36,384,240 together | The picture as a mosaic of four 192x120 images, or fewer when the Full view setting is lower. |
+| `note` | text | 0,36,384,60 | Loading or error text; empty once the picture is shown. No time: WSDOT prints it on the picture. |
+| `info` | text | 388,30,188,258 | All conditions: one field per line, then each alert after a blank line, with `ALERT:` on its own line. Captures input when not empty. |
 
 ### Conditions (`src/conditions.ts`)
 

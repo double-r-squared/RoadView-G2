@@ -7,7 +7,7 @@ import type { PictureLook, Road } from '../src/types'
 const { snapshots, fetched, convert } = vi.hoisted(() => ({ snapshots: new Map<string, object>(), fetched: [] as string[], convert: { ms: 0 } }))
 vi.mock('../src/hud/images', () => ({
   blankPicture: async () => [0],
-  renderWhole: async () => [1],
+  renderTiles: async (_image: object, _size: object, tiles: object[]) => tiles.map((_, i) => [1, i]),
   joinWheel: async (...parts: (number[] | undefined)[]) => [8, ...parts.slice(0, 3).map((part) => part?.[1] ?? 0)],
   renderIcon: async () => [9],
   renderWheel: async (image: { url: string }, _size: object, look: PictureLook) => {
@@ -35,6 +35,8 @@ const road = (name: string, ids: number[]): Road => ({
   name,
   cameras: ids.map((id) => ({ cameraID: id, title: `${name} at MP ${id}: Cam ${id}`, imageURL: `${id}`, road: name })),
 })
+
+const MOSAIC = ['192x120', '192x120', '192x120', '192x120'] // the expanded picture, 384x240
 
 // Remembers what each box on the current page shows.
 class FakeDisplay {
@@ -94,7 +96,7 @@ describe('glasses navigation', () => {
     expect(display.boxes.get('header')).toBe('I-90')
     expect(display.bordered).toEqual(['nav'])
     send('click')
-    expect(display.images).toEqual(['232x144'])
+    expect(display.images).toEqual(MOSAIC)
     expect(display.boxes.get('header')).toBe('☆ I-90 · Cam 4')
     send('down')
     expect(display.boxes.get('header')).toBe('☆ I-90 · Cam 5')
@@ -242,7 +244,7 @@ describe('glasses navigation', () => {
     await vi.advanceTimersByTimeAsync(300)
     expect(display.boxes.get('note')).toBe('')
     expect(sent.length).toBeGreaterThan(0)
-    expect(sent.every((s) => /^picture:1$/.test(s))).toBe(true) // no blank tiles (0)
+    expect(sent.every((s) => /^picture[234]?:1,\d$/.test(s))).toBe(true) // no blank tiles (0)
   })
 
   it('keeps the neighbors ready, so scrolling does not wait', async () => {
@@ -251,7 +253,7 @@ describe('glasses navigation', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(new Set(fetched)).toEqual(new Set(['1', '2', '3', '4', '12']))
     send('click') // expanded: ready in this size too, as are its neighbors
-    expect(display.images).toEqual(['232x144'])
+    expect(display.images).toEqual(MOSAIC)
     expect(display.boxes.get('note')).toBe('')
     send('down')
     expect(display.boxes.get('note')).toBe('')
@@ -308,18 +310,24 @@ describe('glasses navigation', () => {
     expect(display.selected).toBe('Cam 2')
     expect(display.bordered).toEqual(['nav'])
     send('click')
-    expect(display.images).toEqual(['232x144'])
+    expect(display.images).toEqual(MOSAIC)
     const { pages } = display
     store.setOption('carousel', true) // not visible here, so nothing is redrawn
     expect(display.pages).toBe(pages)
-    for (const [full, image] of [[70, '160x99'], [25, '56x35']] as const) {
+    for (const [full, images] of [
+      [80, ['152x95', '152x95', '152x95', '152x95']], [75, ['288x90', '288x90']], [70, ['264x83', '264x82']],
+      [60, ['224x140']], [25, ['96x60']], [100, MOSAIC], [61, ['232x73', '232x72']],
+    ] as const) {
+      display.pictures = {} // ready ones are sent at once
       store.setOption('full', full)
-      expect(display.images).toEqual([image])
+      expect(display.images).toEqual(images)
+      await vi.advanceTimersByTimeAsync(0)
+      delete display.pictures.icon // from the list before it
+      expect(Object.keys(display.pictures)).toEqual(['picture', 'picture2', 'picture3', 'picture4'].slice(0, images.length))
     }
-    await vi.advanceTimersByTimeAsync(0)
     expect(display.boxes.get('note')).toBe('')
     store.setOption('full', 100)
-    expect(display.images).toEqual(['232x144'])
+    expect(display.images).toEqual(MOSAIC)
     send('back')
     expect(display.images).toHaveLength(4)
     send('back')
@@ -422,7 +430,7 @@ describe('glasses navigation', () => {
     send('click')
     for (let full = 25; full <= 100; full += 5) {
       store.setOption('full', full)
-      expect(display.images).toHaveLength(1)
+      expect(display.images).toHaveLength(full <= 60 ? 1 : full <= 75 ? 2 : 4)
       check()
     }
   })

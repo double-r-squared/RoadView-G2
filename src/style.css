@@ -127,7 +127,9 @@ h2 { display: flex; align-items: center; gap: 8px; }
   height: 44px;
   border-radius: 6px;
 }
-.camera .icon-button, .field .icon-button { color: var(--dim); }
+.camera .icon-button, .field .icon-button, .icon-button.info { color: var(--dim); }
+.icon-button.info { margin: -10px -10px -10px 0; }
+.icon-button.info[aria-expanded='true'] { color: var(--text); }
 .camera .icon-button.on { color: var(--yellow); }
 :root[data-theme='light'] .camera .icon-button.on { color: var(--text); }
 

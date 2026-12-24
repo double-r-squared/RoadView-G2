@@ -8,6 +8,7 @@ import copyIcon from './assets/icons/edit-copy.svg?raw'
 import closeIcon from './assets/icons/edit-cross.svg?raw'
 import refreshIcon from './assets/icons/edit-restore.svg?raw'
 import gearIcon from './assets/icons/menu-gear.svg?raw'
+import infoIcon from './assets/icons/status-info.svg?raw'
 import glassesIcon from './assets/icons/status-glasses.svg?raw'
 import favoriteIcon from './assets/icons/status-fav.svg?raw'
 import notFavoriteIcon from './assets/icons/status-unfav.svg?raw'
@@ -16,7 +17,7 @@ import lightIcon from './assets/icons/status-brightness.svg?raw'
 import darkIcon from './assets/icons/status-undisturb.svg?raw'
 import { copyText } from './clipboard'
 import { clearLog, log, logEntries, onLogChange } from './debug'
-import { PREVIEW, previewImages } from './hud/hud'
+import { PREVIEW, expandedImages, previewImages } from './hud/hud'
 import { renderWhole } from './hud/images'
 import { plural, shortTitle } from './hud/text'
 import { NO_SECOND } from './widget'
@@ -77,6 +78,7 @@ export class PhoneUI {
   private openCamera: number | null = null
   private imageVersion = Date.now()
   private logOpen = false
+  private explained = new Set<string>() // cards with their explanation open
   private codeDraft = ''
   private codeState: 'hidden' | 'copied' | 'shown' = 'hidden'
   private codeTimer: ReturnType<typeof setTimeout> | undefined
@@ -438,11 +440,22 @@ export class PhoneUI {
 
   private settingsView(): HTMLElement[] {
     return [this.header('Settings'), el('main', '',
-      this.accessCard(), this.glassesCard(), this.optionsCard(), this.widgetCard(), this.lookCard(), this.mapCard(), this.logCard())]
+      this.accessCard(), this.glassesCard(), this.optionsCard(), this.widgetCard(), this.lookCard(), this.sizeCard(), this.mapCard(), this.logCard())]
   }
 
   private cardTitle(title: string, dot?: 'good' | 'bad' | 'idle'): HTMLElement {
     return el('h2', '', dot && el('span', `dot ${dot}`), title)
+  }
+
+  // A title with an info button that shows or hides what the card does.
+  private explainedTitle(title: string, ...lines: (string | false)[]): HTMLElement[] {
+    const open = this.explained.has(title)
+    const info = iconButton(infoIcon, `About ${title.toLowerCase()}`, () => {
+      if (!this.explained.delete(title)) this.explained.add(title)
+      this.render()
+    }, 'info')
+    info.setAttribute('aria-expanded', String(open))
+    return [el('div', 'split', this.cardTitle(title), info), ...(open ? lines.filter(Boolean).map((line) => el('p', 'dim', line)) : [])]
   }
 
   private codeValue(code: string): HTMLElement {
@@ -574,35 +587,55 @@ export class PhoneUI {
       input.addEventListener('change', () => store.setLook({ ...draft }))
       return el('label', 'slider', el('span', '', label), input, value)
     }
-    const percentSlider = (key: 'preview' | 'full' | 'neighbors', label: string, min = 25) => {
-      const input = el('input', '') as HTMLInputElement
-      Object.assign(input, { type: 'range', id: `picture-${key}`, min: String(min), max: '100', step: '5' })
-      input.value = String(store.options[key])
-      const percent = el('span', 'dim', `${input.value}%`)
-      input.addEventListener('input', () => { percent.textContent = `${input.value}%` })
-      input.addEventListener('change', () => store.setOption(key, Number(input.value)))
-      return el('label', 'slider', el('span', '', label), input, percent)
-    }
-    const { preview, full, neighbors } = store.options
-    const changed = preview !== 100 || full !== 100 || neighbors !== 50 || (Object.keys(DEFAULT_LOOK) as (keyof PictureLook)[]).some((key) => store.look[key] !== DEFAULT_LOOK[key])
+    const changed = store.options.neighbors !== 50 || (Object.keys(DEFAULT_LOOK) as (keyof PictureLook)[]).some((key) => store.look[key] !== DEFAULT_LOOK[key])
     const reset = button('button muted', () => {
       store.setLook(DEFAULT_LOOK)
-      store.setOption('preview', 100)
-      store.setOption('full', 100)
       store.setOption('neighbors', 50)
     }, 'Reset')
     reset.disabled = !changed
     void this.previewLook(draft)
     return el('section', 'card look',
-      this.cardTitle('Picture on glasses'), this.lookPreview,
+      ...this.explainedTitle('Picture on glasses',
+        'Contrast, brightness and sharpness change every picture on the glasses. The one below shows the result.',
+        'Carousel is how much of the previous and next picture shows, as far as there is room. A smaller preview leaves more.',
+        'Edge fade is how those two fade to black.'),
+      this.lookPreview,
       slider('contrast', 'Contrast'), slider('brightness', 'Brightness'), slider('sharpness', 'Sharpness'),
-      percentSlider('preview', 'Preview'), percentSlider('full', 'Full view'),
-      el('p', 'dim', 'Picture sizes. Smaller ones are quicker to send.'),
-      percentSlider('neighbors', 'Carousel', 15), slider('fade', 'Edge fade'),
-      el('p', 'dim', 'Carousel is how much of the previous and next picture shows, as far as there is room. A smaller preview leaves more. Edge fade is how they fade to black.'),
-      store.options.carousel && el('p', 'dim', previewImages(store.options) === 1
-        ? 'Preview and carousel are sent as 1 image, which is fastest.'
-        : `Preview and carousel are sent as ${previewImages(store.options)} images. Lower either one to join them, which is faster.`),
+      this.percentSlider('neighbors', 'Carousel', 15), slider('fade', 'Edge fade'),
+      reset)
+  }
+
+  private percentSlider(key: 'preview' | 'full' | 'neighbors', label: string, min = 25): HTMLElement {
+    const { store } = this
+    const input = el('input', '') as HTMLInputElement
+    Object.assign(input, { type: 'range', id: `picture-${key}`, min: String(min), max: '100', step: '5' })
+    input.value = String(store.options[key])
+    const percent = el('span', 'dim', `${input.value}%`)
+    input.addEventListener('input', () => { percent.textContent = `${input.value}%` })
+    input.addEventListener('change', () => store.setOption(key, Number(input.value)))
+    return el('label', 'slider', el('span', '', label), input, percent)
+  }
+
+  private sizeCard(): HTMLElement {
+    const { store } = this
+    const { options } = store
+    const full = expandedImages(options)
+    const wheel = previewImages(options)
+    const reset = button('button muted', () => {
+      store.setOption('preview', 100)
+      store.setOption('full', 100)
+    }, 'Reset')
+    reset.disabled = options.preview === 100 && options.full === 100
+    return el('section', 'card',
+      ...this.explainedTitle('Sizing',
+        'Preview is the picture beside the camera list. Full view is the one you see after opening a camera. Smaller pictures are quicker to send.',
+        full === 1
+          ? 'Full view is now sent as 1 image, so it changes all at once.'
+          : `Full view is now sent as ${full} images that arrive one by one. At 60% or less it is 1.`,
+        options.carousel && (wheel === 1
+          ? 'Preview and carousel are now sent as 1 image, which is fastest.'
+          : `Preview and carousel are now sent as ${wheel} images. Lower either one to join them, which is faster.`)),
+      this.percentSlider('preview', 'Preview'), this.percentSlider('full', 'Full view'),
       reset)
   }
 

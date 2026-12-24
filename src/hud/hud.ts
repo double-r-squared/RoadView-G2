@@ -6,7 +6,7 @@ import type { Store } from '../store'
 import { errorText, type CameraEntry, type GlassesOptions, type PictureLook, type Road } from '../types'
 import type { Display, ImageBox, Page, TextBox } from './display'
 import { groupIcon, iconSVG, type GroupIcon } from './group-icon'
-import { blankPicture, joinWheel, renderIcon, renderWheel, renderWhole, type PictureSize, type WheelSize } from './images'
+import { blankPicture, joinWheel, renderIcon, renderTiles, renderWheel, type PictureSize, type Tile, type WheelSize } from './images'
 import type { HudInput } from './input'
 import { MAP, renderRouteMap } from './route-map'
 import { alignRight, clock, fit, fitsBox, listeningRule, MARKER_W, navText, plural, RULE, shortTitle, workingRule } from './text'
@@ -50,9 +50,9 @@ const PRELOAD = [0, 1, -1] // what a folder shows when it opens
 
 // The preview is a wheel: the open camera in the middle, with the previous one
 // above and the next one below, dimmed and fading out. One image can be at most
-// 288x144, and never holds a part of a picture, which would show as tearing.
+// 288x144. Here it never holds a part of a picture, which would show as tearing.
 export const PREVIEW = { width: 288, height: 144 }
-const EXPANDED = { width: 232, height: 144 } // about 8:5
+const EXPANDED = { width: 384, height: 240 } // 8:5
 const WHEEL_GAP = 6
 const MIN_IMAGE_H = 20 // smallest the glasses accept
 
@@ -91,11 +91,27 @@ const expandedSize = remember((percent): PictureSize => {
   return { width, height: Math.round((width * EXPANDED.height) / EXPANDED.width) }
 })
 
+// The expanded picture may be larger than one image: up to 60% it is one, up to
+// 75% two, and above that a mosaic of four, which arrive one after another.
+function tilesOf({ width, height }: PictureSize): (Tile & { name: string })[] {
+  const split = (length: number, max: number) => {
+    const first = length > max ? Math.ceil(length / 2) : length
+    return first < length ? [[0, first], [first, length - first]] : [[0, length]]
+  }
+  return split(height, PREVIEW.height).flatMap(([y, h]) => split(width, PREVIEW.width).map(([x, w]) => ({ x, y, w, h })))
+    .map((tile, i) => ({ ...tile, name: i ? `picture${i + 1}` : 'picture' }))
+}
+
 const isPreview = (size: PictureSize | null): size is WheelSize => !!size && 'strip' in size
 
 // How many images the preview takes with its neighbors.
 export function previewImages({ carousel, preview, neighbors }: GlassesOptions): number {
   return carousel ? previewSize(preview, neighbors).images : 1
+}
+
+// The same for the expanded picture.
+export function expandedImages({ full }: GlassesOptions): number {
+  return tilesOf(expandedSize(full)).length
 }
 
 const WHEEL_X = PANE_X + 3
@@ -461,7 +477,7 @@ export class Hud {
           this.box('note', 0, EXPANDED_Y, area.x - 4, 60, note),
           this.box('info', area.x, area.y, area.w, area.h, info.text),
         ],
-        images: [{ name: 'picture', x: 0, y: EXPANDED_Y, w: this.size!.width, h: this.size!.height }],
+        images: tilesOf(this.size!).map((tile) => ({ ...tile, y: EXPANDED_Y + tile.y })),
       })
     } else {
       const icon = this.store.options.icons ? this.iconFor(folder) : null
@@ -597,9 +613,11 @@ export class Hud {
     const { size } = this
     if (!size) return
     if (this.isJoined) return void this.sendJoined(id)
-    void blankPicture(size.width, size.height).then((blank) => {
-      if (id === this.loadID) this.display.image('picture', blank)
-    })
+    for (const { name, w, h } of isPreview(size) ? [{ name: 'picture', w: size.width, h: size.height }] : tilesOf(size)) {
+      void blankPicture(w, h).then((blank) => {
+        if (id === this.loadID) this.display.image(name, blank)
+      })
+    }
   }
 
   private loadImage(fresh = false): void {
@@ -620,7 +638,8 @@ export class Hud {
       if (!isPreview(size)) this.display.text('header', this.cameraHeader())
       this.updateCamera('')
       if (this.isJoined) void this.sendJoined(id)
-      else this.display.image('picture', pngs[0])
+      else if (isPreview(size)) this.display.image('picture', pngs[0])
+      else tilesOf(size).forEach(({ name }, i) => this.display.image(name, pngs[i]))
     } catch (err) {
       if (id !== this.loadID) return
       log(`[hud] ${camera.title}: ${errorText(err)}`)
@@ -683,7 +702,7 @@ export class Hud {
       const wheel = await renderWheel(snapshot.image, size, look)
       pngs = wheel.pngs
       if (size.images < 3) this.parts.set(pngs, wheel.parts)
-    } else pngs = [await renderWhole(snapshot.image, size, look)]
+    } else pngs = await renderTiles(snapshot.image, size, tilesOf(size), look)
     ready.set(snapshot, (ready.get(snapshot) ?? new Map()).set(size, pngs))
     return pngs
   }
@@ -800,7 +819,7 @@ export class Hud {
     const boxesChanged = this.screen.name === 'cameras' && this.screen.view === 'expanded' ? changed('full') : changed('carousel', 'icons', 'preview', 'neighbors')
     if (lookChanged) this.ready = new WeakMap()
     if (changed('full', 'preview', 'neighbors')) {
-      log(`[hud] Preview ${options.preview}%, carousel ${options.neighbors}%, ${plural(previewImages(options), 'image')}; full view ${options.full}%`)
+      log(`[hud] Preview ${options.preview}%, carousel ${options.neighbors}%, ${plural(previewImages(options), 'image')}; full view ${options.full}%, ${plural(expandedImages(options), 'image')}`)
     }
     this.lastOptions = options
     this.lastLook = this.store.look

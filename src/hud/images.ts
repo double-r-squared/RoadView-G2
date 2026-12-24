@@ -2,8 +2,7 @@
 
 import type { PictureLook } from '../types'
 
-// Size of a camera's picture. Every image that is sent holds one or more whole
-// pictures: parts of one would show up one after another.
+// Size of a camera's picture.
 export interface PictureSize {
   width: number
   height: number
@@ -164,6 +163,18 @@ export function joinWheel(above: HTMLCanvasElement | undefined, open: HTMLCanvas
   if (open) ctx.drawImage(open, 0, openY)
   if (below) ctx.drawImage(below, 0, joined - strip)
   return toPNG(canvas)
+}
+
+// A place in the picture that is sent as an image of its own.
+export interface Tile { x: number; y: number; w: number; h: number }
+
+export function renderTiles(source: Source, { width, height }: PictureSize, tiles: Tile[], look: PictureLook): Promise<number[][]> {
+  const picture = renderPicture(source, width, height, look)
+  return Promise.all(tiles.map(({ x, y, w, h }) => {
+    const [canvas, ctx] = makeCanvas(w, h)
+    ctx.drawImage(picture, -x, -y)
+    return toPNG(canvas)
+  }))
 }
 
 export function renderWhole(source: Source, { width, height }: PictureSize, look: PictureLook): Promise<number[]> {

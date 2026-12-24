@@ -43,16 +43,19 @@ it to the display's 16 grey levels and masks 8 px rounded corners. See
 - **Ordered dithering**: 4x4 Bayer matrix, threshold `(value + 0.5) / 16 - 0.5`,
   `level = round((mixed + threshold * 17 * 0.6) / 17)`, clamped to 0-15, then
   multiplied by `GREY_STEP = 17` (16 levels).
-- **Rule**: an image holds one, two or three whole pictures, never a part of one.
-  Images are sent one after another, so a picture split over several would show as
-  tearing. An image can be at most 288x144, which limits the expanded picture.
+- **Rule for the preview**: an image holds one, two or three whole pictures, never a
+  part of one. Images are sent one after another, so a picture split over several
+  would show as tearing.
+- The expanded picture is the exception. An image can be at most 288x144, so a larger
+  picture is a mosaic (`tilesOf()`, `renderTiles()`): one image up to 60% of the Full
+  view slider, two up to 75%, four above that. The parts arrive one by one.
 - Sizes used by the HUD, at 100% of their sliders:
 
 | Screen | Size |
 | --- | --- |
 | Preview, open camera | 288x144 |
 | Preview, previous and next | 288x66 each, dimmed to 45% beside the open camera and fading to black (`renderWheel()`) |
-| Expanded | 232x144 |
+| Expanded | 384x240, as four of 192x120 |
 
 - The Preview slider (25 to 100%) shrinks all three, the Carousel slider (15 to
   100%) sets how much of the neighbors shows, as far as there is room, and the Full
