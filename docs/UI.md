@@ -31,8 +31,8 @@ one yellow action color, and pixel icons from even-toolkit under MIT.
 - **My location** (off by default) uses `LocationWatcher` (`src/location.ts`) while a
   road map or Settings is open. It is never saved, logged or sent, and nothing is
   drawn outside Washington. In development `?at=47.6,-122.3` stands in for it.
-- **Picture on glasses** changes `PictureLook`: contrast, brightness, sharpness and
-  smooth shading. The preview draws what the glasses get; they are updated when a
+- **Picture on glasses** changes `PictureLook`: contrast, brightness and
+  sharpness. The preview draws what the glasses get; they are updated when a
   slider is released.
 - The road page is as tall as the screen; only the road list or search results
   scroll (`.scroll`), so search, Refresh and Favorites stay in view.
@@ -115,12 +115,11 @@ Favorites, every road folder, and Search results use this same camera list.
 | `below` | image | 157,222,288,66 | Upper end of the next camera's picture, fading the same way. |
 | `icon` | image | 0,6,20,20 | Group icon, 18 px, in the free space left of the group name. Only with the Group icons setting. |
 
-Three switches in the phone settings change this screen right away
+Two switches in the phone settings change this screen right away
 (`GlassesOptions` in `src/types.ts`, saved as `glassesOptions`):
 
 - **Carousel** (on): `above` and `below`. Off leaves only the open camera, in the
   same place.
-- **Fade edges** (on): those two fade to black; off, they are evenly dim (30%).
 - **Group icons** (off): `icon`, for favorites, search, highways, ferries and
   airports (`src/hud/group-icon.ts`). Never shown in the folder list.
 

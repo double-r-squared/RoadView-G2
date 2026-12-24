@@ -15,7 +15,7 @@ and alerts beside the picture. Tap to open a camera, and tap again to save it to
 your favorites. On your phone, find cameras on a road map or by search, and tune
 how pictures look on the glasses. Needs a free WSDOT access code.
 
-**What's new in 1.17.0:**
+**What's new in 1.18.0:**
 New look on the glasses and phone, with traffic, weather and alerts beside each
 camera. Find cameras on a road map or by search, save favorites with a tap on the
 glasses, and adjust the picture. Your access code and favorites carry over.

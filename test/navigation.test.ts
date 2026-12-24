@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Display, Page } from '../src/hud/display'
 import { Hud } from '../src/hud/hud'
 import { Store } from '../src/store'
-import type { Road } from '../src/types'
+import type { PictureLook, Road } from '../src/types'
 
 const { snapshots, fetched } = vi.hoisted(() => ({ snapshots: new Map<string, object>(), fetched: [] as string[] }))
 vi.mock('../src/hud/images', () => ({
   blankTile: async () => [0],
   renderTiles: async () => [[1], [1], [1], [1]],
   renderIcon: async () => [9],
-  renderWheel: async (image: { url: string }, _w: number, _h: number, _strip: number, fade: boolean) => !fade ? [[7], [7], [7]] : [[1, +image.url], [2, +image.url], [3, +image.url]],
+  renderWheel: async (image: { url: string }, _w: number, _h: number, _strip: number, look: PictureLook) => look.sharpness ? [[7], [7], [7]] : [[1, +image.url], [2, +image.url], [3, +image.url]],
 }))
 vi.mock('../src/api', () => ({
   cachedSnapshot: (url: string) => snapshots.get(url) ?? null,
@@ -179,7 +179,7 @@ describe('glasses navigation', () => {
     send('down', 'down')
     expect(display.boxes.get('info')).toMatch(/^ALERT:/)
     expect(display.pages).toBe(pages)
-    store.setOption('fade', false)
+    store.setLook({ ...store.look, sharpness: 40 })
     store.toggleFavorite(3)
     expect(display.pages).toBe(pages)
     send('down') // the long text may be scrolled down
@@ -242,7 +242,7 @@ describe('glasses navigation', () => {
     expect(display.images).toEqual(['288x144', '288x66', '288x66', '20x20'])
     expect(display.pictures.icon).toEqual([9])
     expect(display.pictures.above[0]).toBe(2)
-    store.setOption('fade', false)
+    store.setLook({ ...store.look, sharpness: 40 })
     await vi.advanceTimersByTimeAsync(0)
     expect(display.pictures.above).toEqual([7])
     store.setOption('carousel', false)

@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.svg" width="144" alt="RoadView pixel logo: a green highway passing under a bridge">
+</p>
+
 <h1 align="center">Road View</h1>
 
 <p align="center">
@@ -38,7 +42,7 @@ It runs inside the Even Realities app: the phone manages your cameras, and the
 - **Search.** Find a road or a place from the phone. Voice search on the glasses
   works in development and is off in released builds for now.
 - **Your look.** Light, dark or system theme on the phone. For the glasses:
-  switches for the carousel, its faded edges and group icons, and contrast,
+  switches for the carousel and group icons, and contrast,
   brightness and sharpness with a live preview.
 
 ## Screenshots

@@ -540,10 +540,10 @@ export class Hud {
   }
 
   private async prepare(camera: CameraEntry, grid: TileGrid, fresh = false): Promise<number[][]> {
-    const { ready, store: { options, look } } = this // replaced when the look of the pictures changes
+    const { ready, store: { look } } = this // replaced when the look of the pictures changes
     const snapshot = await fetchSnapshot(camera.imageURL, fresh)
     const tiles = grid === PREVIEW
-      ? await renderWheel(snapshot.image, grid.width, grid.height, STRIP_H, options.fade, look)
+      ? await renderWheel(snapshot.image, grid.width, grid.height, STRIP_H, look)
       : await renderTiles(snapshot.image, grid, look)
     ready.set(snapshot, (ready.get(snapshot) ?? new Map()).set(grid, tiles))
     return tiles
@@ -655,9 +655,8 @@ export class Hud {
     this.lastConditions = this.store.conditionData
     const { options } = this.store
     const lookChanged = this.store.look !== this.lastLook
-    const pictureChanged = lookChanged || options.fade !== this.lastOptions.fade
     const boxesChanged = options.carousel !== this.lastOptions.carousel || options.icons !== this.lastOptions.icons
-    if (pictureChanged) this.ready = new WeakMap()
+    if (lookChanged) this.ready = new WeakMap()
     this.lastOptions = options
     this.lastLook = this.store.look
     const { screen } = this
@@ -686,7 +685,7 @@ export class Hud {
     }
     if (favoritesChanged && screen.view === 'expanded') this.display.text('header', this.cameraHeader())
     if (boxesChanged && screen.view !== 'expanded') return this.showCameras(screen.folder, screen.index, screen.view)
-    if (pictureChanged) this.loadImage() // sent over the old one
+    if (lookChanged) this.loadImage() // sent over the old one
     if (conditionsChanged) this.updateInfo()
   }
 }

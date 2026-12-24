@@ -18,7 +18,6 @@ const BAYER = [
 const CORNER_RADIUS = 8
 const GREY_STEP = 17 // 16 levels
 const DITHER = 0.6
-const STRIP_BRIGHTNESS = 0.3
 const FADE_BRIGHTNESS = 0.45 // next to the open camera; fades to black at the edge
 
 function makeCanvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -86,7 +85,7 @@ export function toDisplayGrey(data: Uint8ClampedArray, width: number, look: Pict
     const stretched = clip(((grey[p] - low) / range) * 255)
     const mixed = clip(((1 - stretch) * grey[p] + stretch * stretched - 128) * steepness + 128)
     const toned = 255 * (mixed / 255) ** gamma * dim(Math.floor(p / width))
-    const threshold = look.smooth ? (BAYER[Math.floor(p / width) & 3][(p % width) & 3] + 0.5) / 16 - 0.5 : 0
+    const threshold = (BAYER[Math.floor(p / width) & 3][(p % width) & 3] + 0.5) / 16 - 0.5
     const level = Math.round((toned + threshold * GREY_STEP * DITHER) / GREY_STEP)
     const i = p * 4
     data[i] = data[i + 1] = data[i + 2] = Math.min(15, Math.max(0, level)) * GREY_STEP
@@ -117,11 +116,10 @@ function renderPicture(source: Source, width: number, height: number, look: Pict
 
 // The three ways a camera appears in the preview wheel: in full, and as the
 // previous one (its lower end) and the next one (its upper end), which are
-// dimmed and can fade to black away from the open camera.
-export async function renderWheel(source: Source, width: number, height: number, stripHeight: number, fade: boolean, look: PictureLook): Promise<number[][]> {
+// dimmed and fade to black away from the open camera.
+export async function renderWheel(source: Source, width: number, height: number, stripHeight: number, look: PictureLook): Promise<number[][]> {
   const strip = (top: number, slope: (part: number) => number) => {
     const dim = renderPicture(source, width, height, look, (y) => {
-      if (!fade) return STRIP_BRIGHTNESS
       const part = Math.min(1, Math.max(0, (y - top) / (stripHeight - 1)))
       return FADE_BRIGHTNESS * slope(part)
     })

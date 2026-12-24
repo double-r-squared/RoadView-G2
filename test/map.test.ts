@@ -80,27 +80,25 @@ describe('picture look', () => {
     for (let i = 0; i < data.length; i += 4) data[i] = data[i + 1] = data[i + 2] = 60 + ((i / 4) % 64) * 2
     toDisplayGrey(data, 64, { ...DEFAULT_LOOK, ...look }, () => 1)
     const levels = Array.from({ length: 64 * 16 }, (_, p) => data[p * 4])
-    const row = levels.slice(64 * 8, 64 * 9)
-    return { levels, row, mean: levels.reduce((a, b) => a + b) / levels.length, span: Math.max(...levels) - Math.min(...levels) }
+    return { levels, mean: levels.reduce((a, b) => a + b) / levels.length, span: Math.max(...levels) - Math.min(...levels) }
   }
 
-  it('changes brightness, contrast and shading, within 16 levels', () => {
+  it('changes brightness and contrast, within 16 levels', () => {
     const normal = ramp({})
     expect(normal.levels.every((v) => v % 17 === 0)).toBe(true)
     expect(ramp({ brightness: 90 }).mean).toBeGreaterThan(normal.mean + 20)
     expect(ramp({ brightness: 10 }).mean).toBeLessThan(normal.mean - 20)
     expect(ramp({ contrast: 0 }).span).toBeLessThan(normal.span)
     expect(ramp({ contrast: 100 }).span).toBeGreaterThan(normal.span)
-    const steady = ramp({ smooth: false }).row
-    expect(steady.every((v, i) => !i || v >= steady[i - 1])).toBe(true)
   })
 
   it('sharpens edges only', () => {
     const edge = (sharpness: number) => {
       const data = new Uint8ClampedArray(20 * 9 * 4)
       for (let p = 0; p < 180; p++) data.fill(p % 20 < 10 ? 100 : 150, p * 4, p * 4 + 3)
-      toDisplayGrey(data, 20, { ...DEFAULT_LOOK, contrast: 0, smooth: false, sharpness }, () => 1)
-      return [5, 9, 10, 15].map((x) => data[(4 * 20 + x) * 4])
+      toDisplayGrey(data, 20, { ...DEFAULT_LOOK, contrast: 0, sharpness }, () => 1)
+      // Averaged over four rows, which evens out the shading dots.
+      return [5, 9, 10, 14].map((x) => [2, 3, 4, 5].reduce((sum, y) => sum + data[(y * 20 + x) * 4], 0) / 4)
     }
     const [flat, dark, bright, flatBright] = edge(100)
     expect(dark).toBeLessThan(flat)

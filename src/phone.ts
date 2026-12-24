@@ -522,10 +522,8 @@ export class PhoneUI {
 
   // Switches for the camera preview on the glasses, applied right away.
   private optionsCard(): HTMLElement {
-    const { options } = this.store
     return el('section', 'card list',
       this.optionRow('carousel', 'Carousel', 'Show the previous and next camera above and below'),
-      this.optionRow('fade', 'Fade edges', 'Fade those two to black', !options.carousel),
       this.optionRow('icons', 'Group icons', 'Show an icon beside the road or group name'))
   }
 
@@ -558,8 +556,6 @@ export class PhoneUI {
     return el('section', 'card look',
       this.cardTitle('Picture on glasses'), this.lookPreview,
       slider('contrast', 'Contrast'), slider('brightness', 'Brightness'), slider('sharpness', 'Sharpness'),
-      this.switchRow('look-smooth', 'Smooth shading', el('span', 'dim', 'Blend shades with fine dots'), draft.smooth,
-        () => store.setLook({ ...store.look, smooth: !store.look.smooth })),
       reset)
   }
 
