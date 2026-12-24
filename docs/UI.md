@@ -71,7 +71,7 @@ one yellow action color, and pixel icons from even-toolkit under MIT.
 ## Glasses HUD layout
 
 Navigation is **Folders** (Favorites first, then every road) -> **Cameras**
-(list with a live preview) -> the same camera **expanded** (384x240 image with
+(list with a live preview) -> the same camera **expanded** (232x144 image with
 a text column on the right). Favorites is a folder like any other; an empty
 Favorites folder does not open. While a favorite is expanded that list is kept as
 it was (`keptFavorites`), so a removed camera stays open and can be saved again;
@@ -110,7 +110,7 @@ Favorites, every road folder, and Search results use this same camera list.
 | `nav` | text | 0,31,150,257 | Camera list, `>` selection, scrolling arrows. Brightness 2, with the border. |
 | `note` | text | 157,72,288,60 | Loading or error text; empty once the picture is shown. |
 | `side` | text | 447,72,127,144 | Short facts beside the picture, one per line: temperature, traffic per direction, sky, wind, number of alerts. |
-| `tile-0` | image | 157,72,288,144 | The open camera: one image of the largest size allowed, so it does not tear. |
+| `picture` | image | 157,72,288,144 | The open camera, never split. When they fit in 144 px of height, the neighbors share this image; see `IMAGE-RENDERING.md`. |
 | `above` | image | 157,0,288,66 | Lower end of the previous camera's picture, dimmed, fading to black at the display's edge. |
 | `below` | image | 157,222,288,66 | Upper end of the next camera's picture, fading the same way. |
 | `icon` | image | 0,6,20,20 | Group icon, 18 px, in the free space left of the group name. Only with the Group icons setting. |
@@ -129,12 +129,9 @@ Two switches in the phone settings change this screen right away
 | --- | --- | --- | --- |
 | `temp` | text | 496,0,80,31 | Temperature, right-aligned. |
 | `header` | text | 2,2,494,29 | `★ <road> · <camera name>` (`☆` when it is not a favorite) in line with the picture's left edge. Says `Refreshing...` during a refresh. |
-| `tile-0` | image | 0,36,192,120 | Top-left tile of the 384x240 image. |
-| `tile-1` | image | 192,36,192,120 | Top-right tile. |
-| `tile-2` | image | 0,156,192,120 | Bottom-left tile. |
-| `tile-3` | image | 192,156,192,120 | Bottom-right tile. |
-| `note` | text | 0,36,384,60 | Loading or error text; empty once the picture is shown. No time: WSDOT prints it on the picture. |
-| `info` | text | 388,30,188,258 | All conditions: one field per line, then each alert after a blank line, with `ALERT:` on its own line. Captures input when not empty. |
+| `picture` | image | 0,36,232,144 | The picture, never split. |
+| `note` | text | 0,36,232,60 | Loading or error text; empty once the picture is shown. No time: WSDOT prints it on the picture. |
+| `info` | text | 236,30,340,258 | All conditions: one field per line, then each alert after a blank line, with `ALERT:` on its own line. Captures input when not empty. |
 
 ### Conditions (`src/conditions.ts`)
 
@@ -181,7 +178,7 @@ the current screen. Other events (for example IMU reports) are ignored.
 | --- | --- | --- | --- | --- |
 | Folders | Select a folder, wrapping; ignored when no folders are loaded. | Open Cameras for the selected folder if it has cameras (empty Favorites does not open); when the road list is empty, click loads cameras. | Exit with `shutDownPageContainer(1)`. | Refresh reloads roads; Favorites opens the Favorites folder when non-empty; Search starts listening. |
 | Cameras | Change camera, wrapping (needs 2+ cameras); buffered pictures are sent at once, others after a 400 ms settle; preview pictures are replaced without blanking. | Expand the camera. | Back to Folders. | Refresh refetches the image fresh; Favorites opens the Favorites folder when non-empty; Search starts listening. |
-| Cameras (expanded) | Change camera, wrapping (needs 2+ cameras); old tiles clear, then the image loads after 400 ms settle. | Add the camera to Favorites or remove it; the star in the header changes in place. | Back to the camera list. | Refresh refetches the image fresh; Favorites opens the Favorites folder when non-empty; Search starts listening. |
+| Cameras (expanded) | Change camera, wrapping (needs 2+ cameras); a ready picture shows at once; otherwise the old one stays until the new one loads, 250 ms after scrolling stops. | Add the camera to Favorites or remove it; the star in the header changes in place. | Back to the camera list. | Refresh refetches the image fresh; Favorites opens the Favorites folder when non-empty; Search starts listening. |
 | Search | Ignored. | Listening (menu-started): finish. Failed: try again. | Cancel to Folders from any search phase. | Search restarts listening; Favorites switches screens; Refresh reloads roads. |
 
 Holding (`hold`) on any non-search screen starts Search with `held = true`;

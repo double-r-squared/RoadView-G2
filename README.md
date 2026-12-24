@@ -89,7 +89,7 @@ Scroll to move, tap to go deeper, double-tap to go back.
 | --- | --- | --- |
 | **Folders** | Favorites, then every road, with a summary on the right | Opens the folder |
 | **Cameras** | The camera list, the carousel, and conditions beside the picture | Opens the camera |
-| **Open camera** | A 384 × 240 picture with all conditions as text; ★ marks a favorite | Saves it to Favorites, or removes it |
+| **Open camera** | A 232 × 144 picture with all conditions as text; ★ marks a favorite | Saves it to Favorites, or removes it |
 
 When the expanded text is longer than the screen, scrolling moves through it
 first and then on to the next camera. The menu has **Refresh** and

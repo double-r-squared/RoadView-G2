@@ -1,13 +1,20 @@
-// Turns camera frames into greyscale PNG tiles for the glasses.
+// Turns camera frames into greyscale PNGs for the glasses.
 
 import type { PictureLook } from '../types'
 
-export interface TileGrid {
-  cols: number
-  rows: number
+// Size of a camera's picture. Every image that is sent holds one or more whole
+// pictures: parts of one would show up one after another.
+export interface PictureSize {
   width: number
   height: number
-  strip?: number // preview only: height of the previous and next camera's part
+}
+
+// The preview, with the previous and next camera above and below it.
+export interface WheelSize extends PictureSize {
+  strip: number // height of the previous and next one
+  images: 1 | 2 | 3 // 1: all together, 2: the open and next one together
+  joined: number // height of the image with the open camera
+  openY: number // where the open camera starts in it
 }
 
 const BAYER = [
@@ -115,34 +122,52 @@ function renderPicture(source: Source, width: number, height: number, look: Pict
   return canvas
 }
 
+// Brightness of the previous and next camera, from the display's edge (part 0) to
+// the open camera (1). Fade 0 is even, 50 a straight line to black, and above that
+// the black reaches further in.
+export function edgeBrightness(part: number, fade: number): number {
+  return FADE_BRIGHTNESS * part ** ((fade / 50) ** 1.6)
+}
+
+// In the order open, previous, next.
+interface Wheel {
+  parts: HTMLCanvasElement[]
+  pngs: number[][]
+}
+
 // The three ways a camera appears in the preview wheel: in full, and as the
 // previous one (its lower end) and the next one (its upper end), which are
 // dimmed and fade to black away from the open camera.
-export async function renderWheel(source: Source, width: number, height: number, stripHeight: number, look: PictureLook): Promise<number[][]> {
+export async function renderWheel(source: Source, size: WheelSize, look: PictureLook): Promise<Wheel> {
+  const { width, height, strip: stripHeight } = size
   const strip = (top: number, slope: (part: number) => number) => {
     const dim = renderPicture(source, width, height, look, (y) => {
       const part = Math.min(1, Math.max(0, (y - top) / (stripHeight - 1)))
-      return FADE_BRIGHTNESS * slope(part)
+      return edgeBrightness(slope(part), look.fade)
     })
     const [canvas, ctx] = makeCanvas(width, stripHeight)
     ctx.drawImage(dim, 0, -top)
-    return toPNG(canvas)
+    return canvas
   }
-  return Promise.all([toPNG(renderPicture(source, width, height, look)), strip(height - stripHeight, (part) => part), strip(0, (part) => 1 - part)])
+  const parts = [renderPicture(source, width, height, look), strip(height - stripHeight, (part) => part), strip(0, (part) => 1 - part)]
+  return { parts, pngs: await Promise.all(parts.map(toPNG)) }
 }
 
-// Renders one image across a grid of tiles, in row order.
-export async function renderTiles(source: Source, grid: TileGrid, look: PictureLook): Promise<number[][]> {
-  const canvas = renderPicture(source, grid.cols * grid.width, grid.rows * grid.height, look)
-  const tiles: number[][] = []
-  for (let row = 0; row < grid.rows; row++) {
-    for (let col = 0; col < grid.cols; col++) {
-      const [tile, tctx] = makeCanvas(grid.width, grid.height)
-      tctx.drawImage(canvas, -col * grid.width, -row * grid.height)
-      tiles.push(await toPNG(tile))
-    }
-  }
-  return tiles
+// Puts the open camera and its neighbors in one image, so that they change
+// together with a single transfer. A missing one stays black.
+export function joinWheel(above: HTMLCanvasElement | undefined, open: HTMLCanvasElement | undefined, below: HTMLCanvasElement | undefined, size: WheelSize): Promise<number[]> {
+  const { width, strip, joined, openY } = size
+  const [canvas, ctx] = makeCanvas(width, joined)
+  ctx.fillStyle = '#000'
+  ctx.fillRect(0, 0, width, joined)
+  if (above) ctx.drawImage(above, 0, 0)
+  if (open) ctx.drawImage(open, 0, openY)
+  if (below) ctx.drawImage(below, 0, joined - strip)
+  return toPNG(canvas)
+}
+
+export function renderWhole(source: Source, { width, height }: PictureSize, look: PictureLook): Promise<number[]> {
+  return toPNG(renderPicture(source, width, height, look))
 }
 
 // Draws an icon in the top left of an image container.
@@ -160,8 +185,8 @@ export async function renderIcon(svg: string, size: number, container: number): 
 
 const blanks = new Map<string, Promise<number[]>>()
 
-// Fully transparent tile, used to clear an image container.
-export function blankTile(width: number, height: number): Promise<number[]> {
+// Fully transparent picture, used to clear an image container.
+export function blankPicture(width: number, height: number): Promise<number[]> {
   const key = `${width}x${height}`
   let blank = blanks.get(key)
   if (!blank) {

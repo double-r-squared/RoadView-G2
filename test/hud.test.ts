@@ -2,7 +2,7 @@ import { OsEventTypeList } from '@evenrealities/even_hub_sdk'
 import { getTextWidth } from '@evenrealities/pretext'
 import { describe, expect, it, vi } from 'vitest'
 import { Display } from '../src/hud/display'
-import { placement } from '../src/hud/images'
+import { edgeBrightness, placement } from '../src/hud/images'
 import { toInput } from '../src/hud/input'
 import { alignRight, navText, navWindow, shortTitle } from '../src/hud/text'
 
@@ -40,6 +40,14 @@ describe('menu text', () => {
 })
 
 describe('image placement', () => {
+  it('fades the neighbors to black as set', () => {
+    const at = (fade: number) => [0, 0.5, 1].map((part) => +edgeBrightness(part, fade).toFixed(3))
+    expect(at(0)).toEqual([0.45, 0.45, 0.45])
+    expect(at(50)).toEqual([0, 0.225, 0.45])
+    expect(at(100)[1]).toBeLessThan(0.1)
+    expect(at(25)[1]).toBeGreaterThan(0.225)
+  })
+
   it('fills the frame without stretching, and keeps the time stamp', () => {
     for (const [w, h] of [[335, 249], [335, 209], [1920, 1080], [400, 900], [800, 300]]) {
       const p = placement(w, h, 384, 240)

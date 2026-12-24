@@ -4,12 +4,17 @@ import { Hud } from '../src/hud/hud'
 import { Store } from '../src/store'
 import type { PictureLook, Road } from '../src/types'
 
-const { snapshots, fetched } = vi.hoisted(() => ({ snapshots: new Map<string, object>(), fetched: [] as string[] }))
+const { snapshots, fetched, convert } = vi.hoisted(() => ({ snapshots: new Map<string, object>(), fetched: [] as string[], convert: { ms: 0 } }))
 vi.mock('../src/hud/images', () => ({
-  blankTile: async () => [0],
-  renderTiles: async () => [[1], [1], [1], [1]],
+  blankPicture: async () => [0],
+  renderWhole: async () => [1],
+  joinWheel: async (...parts: (number[] | undefined)[]) => [8, ...parts.slice(0, 3).map((part) => part?.[1] ?? 0)],
   renderIcon: async () => [9],
-  renderWheel: async (image: { url: string }, _w: number, _h: number, _strip: number, look: PictureLook) => look.sharpness ? [[7], [7], [7]] : [[1, +image.url], [2, +image.url], [3, +image.url]],
+  renderWheel: async (image: { url: string }, _size: object, look: PictureLook) => {
+    if (convert.ms) await new Promise((done) => setTimeout(done, convert.ms))
+    const pngs = look.sharpness ? [[7], [7], [7]] : [[1, +image.url], [2, +image.url], [3, +image.url]]
+    return { pngs, parts: pngs }
+  },
 }))
 vi.mock('../src/api', () => ({
   cachedSnapshot: (url: string) => snapshots.get(url) ?? null,
@@ -65,6 +70,7 @@ describe('glasses navigation', () => {
     vi.clearAllMocks()
     snapshots.clear()
     fetched.length = 0
+    convert.ms = 0
     display = new FakeDisplay()
     store = new Store()
     store.favoriteIDs = [3, 1]
@@ -84,7 +90,7 @@ describe('glasses navigation', () => {
     expect(display.boxes.get('header')).toBe('I-90')
     expect(display.bordered).toEqual(['nav'])
     send('click')
-    expect(display.images).toEqual(Array(4).fill('192x120'))
+    expect(display.images).toEqual(['232x144'])
     expect(display.boxes.get('header')).toBe('☆ I-90 · Cam 4')
     send('down')
     expect(display.boxes.get('header')).toBe('☆ I-90 · Cam 5')
@@ -214,7 +220,7 @@ describe('glasses navigation', () => {
     expect(fetched).toEqual(['3', '4', '5']) // I-90 only, once each
     send('click')
     await vi.advanceTimersByTimeAsync(0)
-    expect(display.pictures).toMatchObject({ 'tile-0': [1, 3], above: [2, 5], below: [3, 4] })
+    expect(display.pictures).toMatchObject({ 'picture': [1, 3], above: [2, 5], below: [3, 4] })
   })
 
   it('prepares the expanded view in the direction of scrolling, and never blanks it', async () => {
@@ -232,7 +238,7 @@ describe('glasses navigation', () => {
     await vi.advanceTimersByTimeAsync(300)
     expect(display.boxes.get('note')).toBe('')
     expect(sent.length).toBeGreaterThan(0)
-    expect(sent.every((s) => /^tile-\d:1$/.test(s))).toBe(true) // no blank tiles (0)
+    expect(sent.every((s) => /^picture:1$/.test(s))).toBe(true) // no blank tiles (0)
   })
 
   it('keeps the neighbors ready, so scrolling does not wait', async () => {
@@ -241,25 +247,25 @@ describe('glasses navigation', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(new Set(fetched)).toEqual(new Set(['1', '2', '3', '4', '12']))
     send('click') // expanded: ready in this size too, as are its neighbors
-    expect(display.images).toHaveLength(4)
+    expect(display.images).toEqual(['232x144'])
     expect(display.boxes.get('note')).toBe('')
     send('down')
     expect(display.boxes.get('note')).toBe('')
     send('up', 'back')
     await vi.advanceTimersByTimeAsync(0)
     fetched.length = 0
-    expect(display.pictures).toMatchObject({ 'tile-0': [1, 1], above: [2, 12], below: [3, 2] })
+    expect(display.pictures).toMatchObject({ 'picture': [1, 1], above: [2, 12], below: [3, 2] })
     send('down')
-    expect(display.pictures).toMatchObject({ 'tile-0': [1, 2], above: [2, 1], below: [3, 3] })
+    expect(display.pictures).toMatchObject({ 'picture': [1, 2], above: [2, 1], below: [3, 3] })
     await vi.advanceTimersByTimeAsync(0)
     expect(snapshots.has('4')).toBe(true)
     // Past the buffer the old picture stays until the new one is there.
     send('up', 'up', 'up', 'up', 'up')
     expect(display.boxes.get('side')).toBe('Loading...')
-    expect(display.pictures['tile-0'][0]).toBe(1)
+    expect(display.pictures['picture'][0]).toBe(1)
     await vi.advanceTimersByTimeAsync(400)
     expect(display.boxes.get('side')).toBe('')
-    expect(display.pictures).toMatchObject({ 'tile-0': [1, 9], above: [2, 8], below: [3, 10] })
+    expect(display.pictures).toMatchObject({ 'picture': [1, 9], above: [2, 8], below: [3, 10] })
     expect(display.selected).toBe('Cam 9')
   })
 
@@ -272,14 +278,24 @@ describe('glasses navigation', () => {
     expect(display.images).toEqual(['288x144', '288x66', '288x66', '20x20'])
     expect(display.pictures.icon).toEqual([9])
     expect(display.pictures.above[0]).toBe(2)
-    for (const [preview, images] of [[50, ['144x72', '144x33', '144x33']], [25, ['72x36', '72x20', '72x20']], [100, ['288x144', '288x66', '288x66']]] as const) {
+    // Neighbors join the open camera's image when they fit, always as a whole.
+    for (const [preview, neighbors, images] of [
+      [100, 15, ['288x144', '288x22', '288x22']], [100, 100, ['288x144', '288x66', '288x66']],
+      [70, 100, ['200x100', '200x88', '200x88']], [70, 30, ['200x136', '200x30']], [70, 15, ['200x142']],
+      [50, 40, ['144x142']], [25, 100, ['72x120']], [100, 50, ['288x144', '288x66', '288x66']],
+    ] as const) {
       display.pictures = {}
       store.setOption('preview', preview)
+      store.setOption('neighbors', neighbors)
+      await vi.advanceTimersByTimeAsync(0)
+      display.pictures = {}
+      send('up', 'down')
       expect(display.images).toEqual([...images, '20x20'])
       await vi.advanceTimersByTimeAsync(0)
-      expect(Object.keys(display.pictures).sort()).toEqual(['above', 'below', 'icon', 'tile-0'])
+      expect(Object.keys(display.pictures).sort()).toEqual([...(images.length > 1 ? ['above'] : []), ...(images.length > 2 ? ['below'] : []), 'picture'])
       expect(display.boxes.get('side')).toBe('')
     }
+    await vi.advanceTimersByTimeAsync(0)
     store.setLook({ ...store.look, sharpness: 40 })
     await vi.advanceTimersByTimeAsync(0)
     expect(display.pictures.above).toEqual([7])
@@ -288,22 +304,103 @@ describe('glasses navigation', () => {
     expect(display.selected).toBe('Cam 2')
     expect(display.bordered).toEqual(['nav'])
     send('click')
-    expect(display.images).toEqual(Array(4).fill('192x120'))
+    expect(display.images).toEqual(['232x144'])
     const { pages } = display
     store.setOption('carousel', true) // not visible here, so nothing is redrawn
     expect(display.pages).toBe(pages)
-    for (const [size, images] of [[95, Array(4).fill('176x110')], [65, Array(4).fill('120x75')], [60, ['224x140']], [25, ['96x60']]] as const) {
-      store.setOption('size', size)
-      expect(display.images).toEqual(images)
+    for (const [full, image] of [[70, '160x99'], [25, '56x35']] as const) {
+      store.setOption('full', full)
+      expect(display.images).toEqual([image])
     }
     await vi.advanceTimersByTimeAsync(0)
     expect(display.boxes.get('note')).toBe('')
-    store.setOption('size', 100)
-    expect(display.images).toEqual(Array(4).fill('192x120'))
+    store.setOption('full', 100)
+    expect(display.images).toEqual(['232x144'])
     send('back')
     expect(display.images).toHaveLength(4)
     send('back')
     expect(display.images).toEqual([]) // no icons in the main list
+  })
+
+  it('changes all three cameras with one image when they fit', async () => {
+    store.setRoads([road('I-5', [1, 2, 3, 4, 5, 6, 7, 8, 9])])
+    store.setOption('preview', 50)
+    store.setOption('neighbors', 40)
+    send('down', 'click')
+    await vi.advanceTimersByTimeAsync(0)
+    const sent: string[] = []
+    display.image = (name, png) => { sent.push(`${name}:${png}`) }
+    send('down')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sent).toEqual(['picture:8,1,2,3']) // previous, open, next
+    store.setOption('neighbors', 90) // now the previous one needs its own
+    await vi.advanceTimersByTimeAsync(0)
+    sent.length = 0
+    send('down')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sent.sort()).toEqual(['above:2,2', 'picture:8,0,3,4'])
+  })
+
+  it.each([[40, 90], [100, 50], [50, 40]])('shows a neighbor that gets ready while scrolling (%i, %i)', async (preview, neighbors) => {
+    store.setRoads([road('I-5', [1, 2, 3, 4, 5, 6, 7, 8, 9])])
+    store.setOption('preview', preview)
+    store.setOption('neighbors', neighbors)
+    convert.ms = 100
+    send('down')
+    // Each moment of the preparation, so the scroll lands in all of them.
+    for (let ms = 90; ms <= 700; ms += 20) {
+      snapshots.clear()
+      fetched.length = 0
+      send('click')
+      await vi.advanceTimersByTimeAsync(ms)
+      send('down')
+      await vi.advanceTimersByTimeAsync(3_000)
+      const { picture, above, below } = display.pictures
+      const shown = picture[0] === 8 ? picture.slice(1) : [0, picture[1], 0]
+      expect([shown[0] || above?.[1], shown[1], shown[2] || below?.[1]]).toEqual([1, 2, 3])
+      send('up', 'back')
+      display.pictures = {}
+    }
+  })
+
+  it.each([[70, 30], [100, 50], [50, 40]])('shows a neighbor that gets ready while its folder opens (%i, %i)', async (preview, neighbors) => {
+    store.setRoads([road('I-5', [1, 2, 3, 4, 5, 6, 7, 8, 9])])
+    store.setOption('preview', preview)
+    store.setOption('neighbors', neighbors)
+    convert.ms = 100
+    send('down')
+    for (let ms = 390; ms <= 800; ms += 10) {
+      await vi.advanceTimersByTimeAsync(ms)
+      send('click')
+      await vi.advanceTimersByTimeAsync(3_000)
+      const { picture, above, below } = display.pictures
+      const shown = picture[0] === 8 ? picture.slice(1) : [0, picture[1], 0]
+      expect([ms, shown[0] || above?.[1], shown[1], shown[2] || below?.[1]]).toEqual([ms, 9, 1, 2])
+      snapshots.clear()
+      fetched.length = 0
+      send('back')
+      display.pictures = {}
+    }
+  })
+
+  it('never makes an image larger than the glasses accept', () => {
+    send('down', 'click')
+    const check = () => display.images.map((image) => image.split('x').map(Number)).forEach(([w, h]) => {
+      expect(w >= 20 && w <= 288 && h >= 20 && h <= 144 && Number.isInteger(h)).toBe(true)
+    })
+    for (let preview = 25; preview <= 100; preview += 5) {
+      store.setOption('preview', preview)
+      for (let neighbors = 15; neighbors <= 100; neighbors += 5) {
+        store.setOption('neighbors', neighbors)
+        check()
+      }
+    }
+    send('click')
+    for (let full = 25; full <= 100; full += 5) {
+      store.setOption('full', full)
+      expect(display.images).toHaveLength(1)
+      check()
+    }
   })
 
   it('sends the open picture again when its look changes, without a new page', async () => {
@@ -316,7 +413,7 @@ describe('glasses navigation', () => {
     store.setLook({ ...store.look, contrast: 80 })
     await vi.advanceTimersByTimeAsync(0)
     expect(display.pages).toBe(pages)
-    expect(display.pictures).toMatchObject({ 'tile-0': [1, 1], above: [2, 2], below: [3, 2] })
+    expect(display.pictures).toMatchObject({ 'picture': [1, 1], above: [2, 2], below: [3, 2] })
     send('down', 'back')
     expect(shown).toEqual([1, 2, null])
   })

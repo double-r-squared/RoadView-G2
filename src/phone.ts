@@ -16,8 +16,8 @@ import lightIcon from './assets/icons/status-brightness.svg?raw'
 import darkIcon from './assets/icons/status-undisturb.svg?raw'
 import { copyText } from './clipboard'
 import { clearLog, log, logEntries, onLogChange } from './debug'
-import { PREVIEW } from './hud/hud'
-import { renderTiles } from './hud/images'
+import { PREVIEW, previewImages } from './hud/hud'
+import { renderWhole } from './hud/images'
 import { plural, shortTitle } from './hud/text'
 import { NO_SECOND } from './widget'
 import type { LocationWatcher } from './location'
@@ -556,7 +556,7 @@ export class PhoneUI {
   private lookCard(): HTMLElement {
     const { store } = this
     const draft: PictureLook = { ...store.look }
-    const slider = (key: 'contrast' | 'brightness' | 'sharpness', label: string) => {
+    const slider = (key: keyof PictureLook, label: string) => {
       const input = el('input', '') as HTMLInputElement
       input.type = 'range'
       input.id = `look-${key}`
@@ -573,28 +573,35 @@ export class PhoneUI {
       input.addEventListener('change', () => store.setLook({ ...draft }))
       return el('label', 'slider', el('span', '', label), input, value)
     }
-    const sizeSlider = (key: 'preview' | 'size', label: string) => {
+    const percentSlider = (key: 'preview' | 'full' | 'neighbors', label: string, min = 25) => {
       const input = el('input', '') as HTMLInputElement
-      Object.assign(input, { type: 'range', id: `picture-${key}`, min: '25', max: '100', step: '5' })
+      Object.assign(input, { type: 'range', id: `picture-${key}`, min: String(min), max: '100', step: '5' })
       input.value = String(store.options[key])
       const percent = el('span', 'dim', `${input.value}%`)
       input.addEventListener('input', () => { percent.textContent = `${input.value}%` })
       input.addEventListener('change', () => store.setOption(key, Number(input.value)))
       return el('label', 'slider', el('span', '', label), input, percent)
     }
-    const changed = store.options.preview !== 100 || store.options.size !== 100 || (Object.keys(DEFAULT_LOOK) as (keyof PictureLook)[]).some((key) => store.look[key] !== DEFAULT_LOOK[key])
+    const { preview, full, neighbors } = store.options
+    const changed = preview !== 100 || full !== 100 || neighbors !== 50 || (Object.keys(DEFAULT_LOOK) as (keyof PictureLook)[]).some((key) => store.look[key] !== DEFAULT_LOOK[key])
     const reset = button('button muted', () => {
       store.setLook(DEFAULT_LOOK)
       store.setOption('preview', 100)
-      store.setOption('size', 100)
+      store.setOption('full', 100)
+      store.setOption('neighbors', 50)
     }, 'Reset')
     reset.disabled = !changed
     void this.previewLook(draft)
     return el('section', 'card look',
       this.cardTitle('Picture on glasses'), this.lookPreview,
       slider('contrast', 'Contrast'), slider('brightness', 'Brightness'), slider('sharpness', 'Sharpness'),
-      sizeSlider('preview', 'Preview'), sizeSlider('size', 'Full view'),
-      el('p', 'dim', 'Preview and Full view are picture sizes. Smaller ones are quicker to send. Preview includes the carousel.'),
+      percentSlider('preview', 'Preview'), percentSlider('full', 'Full view'),
+      el('p', 'dim', 'Picture sizes. Smaller ones are quicker to send.'),
+      percentSlider('neighbors', 'Carousel', 15), slider('fade', 'Edge fade'),
+      el('p', 'dim', 'Carousel is how much of the previous and next picture shows, as far as there is room. A smaller preview leaves more. Edge fade is how they fade to black.'),
+      store.options.carousel && el('p', 'dim', previewImages(store.options) === 1
+        ? 'Preview and carousel are sent as 1 image, which is fastest.'
+        : `Preview and carousel are sent as ${previewImages(store.options)} images. Lower either one to join them, which is faster.`),
       reset)
   }
 
@@ -610,7 +617,7 @@ export class PhoneUI {
     try {
       if (!this.lookPreview.childNodes.length) this.lookPreview.textContent = 'Loading image...'
       const snapshot = await fetchSnapshot(camera.imageURL)
-      const [png] = await renderTiles(snapshot.image, PREVIEW, look)
+      const png = await renderWhole(snapshot.image, PREVIEW, look)
       const img = new Image()
       img.alt = `Preview of ${camera.title} on the glasses`
       img.src = `data:image/png;base64,${btoa(png.map((byte) => String.fromCharCode(byte)).join(''))}`

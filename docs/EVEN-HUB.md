@@ -154,8 +154,8 @@ Container classes:
 
 Road View uses contiguous IDs `1..N` plus the capture box, with `zOrderIndex =
 id - 1` on every container. Image boxes come first, then text, then capture.
-See `UI.md` for per-screen container tables and `IMAGE-RENDERING.md` for the
-16:10 tile grids.
+See `UI.md` for per-screen container tables and `IMAGE-RENDERING.md` for
+picture sizes.
 
 ## Text updates
 

@@ -30,9 +30,10 @@ export interface PictureLook {
   contrast: number // 0 to 100
   brightness: number // 0 to 100
   sharpness: number // 0 to 100
+  fade: number // 0 to 100, of the previous and next camera in the preview
 }
 
-export const DEFAULT_LOOK: PictureLook = { contrast: 50, brightness: 50, sharpness: 0 }
+export const DEFAULT_LOOK: PictureLook = { contrast: 50, brightness: 50, sharpness: 0, fade: 50 }
 
 // What the camera preview on the glasses shows; switched in the phone settings.
 export interface GlassesOptions {
@@ -40,5 +41,6 @@ export interface GlassesOptions {
   icons: boolean // icon beside the group name
   // Picture sizes, 25 to 100 percent; less is faster to send.
   preview: number // in the list, with the previous and next one
-  size: number // expanded
+  full: number // expanded
+  neighbors: number // part of the previous and next picture that shows, 15 to 100 percent
 }

@@ -6,7 +6,7 @@ import type { Store } from '../store'
 import { errorText, type CameraEntry, type GlassesOptions, type PictureLook, type Road } from '../types'
 import type { Display, ImageBox, Page, TextBox } from './display'
 import { groupIcon, iconSVG, type GroupIcon } from './group-icon'
-import { blankTile, renderIcon, renderTiles, renderWheel, type TileGrid } from './images'
+import { blankPicture, joinWheel, renderIcon, renderWheel, renderWhole, type PictureSize, type WheelSize } from './images'
 import type { HudInput } from './input'
 import { alignRight, clock, fit, fitsBox, listeningRule, MARKER_W, navText, plural, RULE, shortTitle, workingRule } from './text'
 
@@ -48,56 +48,69 @@ const BUFFER = { wheel: [1, -1, 2, 3], expanded: [1, 2, 3, -1] }
 const PRELOAD = [0, 1, -1] // what a folder shows when it opens
 
 // The preview is a wheel: the open camera in the middle, with the previous one
-// above and the next one below, dimmed and cut off by the edge of the display.
-// Each is a single image, so it changes in one go while scrolling. The open one
-// has the largest size allowed. The expanded picture is bigger and needs four.
-export const PREVIEW: TileGrid = { cols: 1, rows: 1, width: 288, height: 144, strip: 66 }
-const EXPANDED: TileGrid = { cols: 2, rows: 2, width: 192, height: 120 }
+// above and the next one below, dimmed and fading out. One image can be at most
+// 288x144, and never holds a part of a picture, which would show as tearing.
+export const PREVIEW = { width: 288, height: 144 }
+const EXPANDED = { width: 232, height: 144 } // about 8:5
+const WHEEL_GAP = 6
+const MIN_IMAGE_H = 20 // smallest the glasses accept
 
-const clampSize = (percent: number) => Math.min(100, Math.max(25, percent))
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
+const scaled = (width: number, percent: number) => Math.floor((width * clamp(percent, 25, 100)) / 100 / 8) * 8
 
-// The same size is always the same object, as pictures that are ready are kept
-// by grid.
-function sizes(make: (percent: number) => TileGrid) {
-  const grids = new Map<number, TileGrid>()
-  return (percent: number): TileGrid => {
-    const size = clampSize(percent)
-    const grid = grids.get(size) ?? make(size)
-    grids.set(size, grid)
-    return grid
+// The same settings always give the same object, as pictures that are ready are
+// kept by size.
+function remember<T>(make: (percent: number, neighbors: number) => T) {
+  const made = new Map<string, T>()
+  return (percent: number, neighbors = 0): T => {
+    const key = `${percent} ${neighbors}`
+    const size = made.get(key) ?? make(percent, neighbors)
+    made.set(key, size)
+    return size
   }
 }
 
-const previewGrid = sizes((size) => {
-  const width = Math.floor((PREVIEW.width * size) / 100 / 8) * 8
-  return { cols: 1, rows: 1, width, height: width / 2, strip: Math.max(MIN_IMAGE_H, Math.round((PREVIEW.strip! * size) / 100)) }
+// Joins as many pictures as fit in one image: fewer images are sent faster, and
+// what is in one image changes at once.
+const previewSize = remember((percent, neighbors): WheelSize => {
+  const width = scaled(PREVIEW.width, percent)
+  const height = width / 2
+  const wanted = Math.round((height * neighbors) / 100)
+  const all = height + 2 * (wanted + WHEEL_GAP)
+  if (all <= PREVIEW.height) return { width, height, strip: wanted, images: 1, joined: all, openY: wanted + WHEEL_GAP }
+  const room = (H - height) / 2 - WHEEL_GAP
+  const strip = clamp(wanted, MIN_IMAGE_H, Math.min(height, room))
+  const two = height + WHEEL_GAP + strip
+  if (two <= PREVIEW.height) return { width, height, strip, images: 2, joined: two, openY: 0 }
+  return { width, height, strip, images: 3, joined: height, openY: 0 }
 })
 
-// Always 8:5. Up to 60% it fits in one image.
-const expandedGrid = sizes((size) => {
-  const cols = size <= 60 ? 1 : 2
-  const width = Math.floor((EXPANDED.cols * EXPANDED.width * size) / 100 / cols / 8) * 8
-  return { cols, rows: cols, width, height: (width * 5) / 8 }
+const expandedSize = remember((percent): PictureSize => {
+  const width = scaled(EXPANDED.width, percent)
+  return { width, height: Math.round((width * EXPANDED.height) / EXPANDED.width) }
 })
 
-const isPreview = (grid: TileGrid | null) => grid?.strip !== undefined
+const isPreview = (size: PictureSize | null): size is WheelSize => !!size && 'strip' in size
+
+// How many images the preview takes with its neighbors.
+export function previewImages({ carousel, preview, neighbors }: GlassesOptions): number {
+  return carousel ? previewSize(preview, neighbors).images : 1
+}
 
 const WHEEL_X = PANE_X + 3
 const WHEEL_Y = (H - PREVIEW.height) / 2
-const WHEEL_GAP = 6
-const STRIPS = [ // tile: place in what renderWheel() returns
-  { name: 'above', step: -1, tile: 1 },
-  { name: 'below', step: 1, tile: 2 },
+const STRIPS = [ // place: index in what renderWheel() returns
+  { name: 'above', step: -1, place: 1 },
+  { name: 'below', step: 1, place: 2 },
 ]
-const MIN_IMAGE_H = 20 // smallest the glasses accept
 const EXPANDED_Y = 36
 const ICON: ImageBox = { name: 'icon', x: 0, y: 6, w: 20, h: 20 } // left of the group name
 const ICON_SIZE = 18
 const TEMP_W = 80
 
 // The text beside the expanded picture.
-function infoArea(grid: TileGrid) {
-  const x = grid.cols * grid.width + 4
+function infoArea({ width }: PictureSize) {
+  const x = width + 4
   return { x, y: EXPANDED_Y - PAD, w: W - x, h: H - EXPANDED_Y + PAD }
 }
 
@@ -114,16 +127,6 @@ const MENU_ITEMS = [
 
 const wrap = (i: number, n: number) => ((i % n) + n) % n
 
-function tileBoxes(grid: TileGrid, x: number, y: number): ImageBox[] {
-  return Array.from({ length: grid.cols * grid.rows }, (_, i) => ({
-    name: `tile-${i}`,
-    x: x + (i % grid.cols) * grid.width,
-    y: y + Math.floor(i / grid.cols) * grid.height,
-    w: grid.width,
-    h: grid.height,
-  }))
-}
-
 export class Hud {
   private screen: Screen = { name: 'folders' }
   private folderIndex = 0
@@ -133,7 +136,7 @@ export class Hud {
   onShow: (cameraID: number | null) => void = () => {} // told what the glasses show
   private keptFavorites: CameraEntry[] | null = null // see showCameras()
   private openID = 0 // camera on screen, to find it again when the list changes
-  private grid: TileGrid | null = null
+  private size: PictureSize | null = null
   private info: CameraInfo = NO_INFO // shown for the open camera
   private lastOptions!: GlassesOptions // set by start()
   private lastLook!: PictureLook
@@ -141,7 +144,9 @@ export class Hud {
   private note = '' // text over the picture
   private direction = 1 // last scroll: 1 down, -1 up
   // Pictures ready to send, kept as long as their snapshot is.
-  private ready = new WeakMap<Snapshot, Map<TileGrid, number[][]>>()
+  private ready = new WeakMap<Snapshot, Map<PictureSize, number[][]>>()
+  private parts = new WeakMap<number[][], HTMLCanvasElement[]>() // of ready previews, to join
+  private joinID = 0
   private loadID = 0 // changes whenever the wanted image changes
   private settleTimer: ReturnType<typeof setTimeout> | undefined
   private lastClock = ''
@@ -235,7 +240,7 @@ export class Hud {
     this.openID = this.cameras(folder)[index].cameraID
     this.onShow(this.openID)
     const info = this.cameraInfo()
-    const area = infoArea(this.grid!)
+    const area = infoArea(this.size!)
     if (info.text !== this.info.text && !fitsBox(this.info.text, area.w - PAD * 2, area.h - PAD * 2)) {
       return this.showCameras(folder, index, view, true)
     }
@@ -291,7 +296,7 @@ export class Hud {
         if (id !== this.loadID) return
         const camera = cameras[wrap(step, cameras.length)]
         // A failure is reported when the folder is opened.
-        if (!this.readyTiles(camera, this.previewGrid)) await this.prepare(camera, this.previewGrid).catch(() => {})
+        if (!this.readyPictures(camera, this.previewSize)) await this.prepare(camera, this.previewSize).catch(() => {})
       }
     }, SETTLE_MS)
   }
@@ -427,12 +432,12 @@ export class Hud {
     const row = this.folders().findIndex((f) => f.name === folder)
     if (row >= 0) this.folderIndex = row
     this.openID = this.cameras(folder)[index].cameraID
-    this.enter({ name: 'cameras', folder, index, view }, view === 'expanded' ? this.expandedGrid : this.previewGrid)
+    this.enter({ name: 'cameras', folder, index, view }, view === 'expanded' ? this.expandedSize : this.previewSize)
     const info = this.info = this.cameraInfo()
     // A picture that is ready replaces the old one directly.
-    const note = this.note = this.readyTiles(this.cameras(folder)[index], this.grid!) ? '' : LOADING
+    const note = this.note = this.readyPictures(this.cameras(folder)[index], this.size!) ? '' : LOADING
     if (view === 'expanded') {
-      const area = infoArea(this.grid!)
+      const area = infoArea(this.size!)
       this.show({
         capture: 'info',
         text: [
@@ -441,11 +446,13 @@ export class Hud {
           this.box('note', 0, EXPANDED_Y, area.x - 4, 60, note),
           this.box('info', area.x, area.y, area.w, area.h, info.text),
         ],
-        images: tileBoxes(this.grid!, 0, EXPANDED_Y),
+        images: [{ name: 'picture', x: 0, y: EXPANDED_Y, w: this.size!.width, h: this.size!.height }],
       })
     } else {
       const icon = this.store.options.icons ? this.iconFor(folder) : null
-      const { width, height, strip = 0 } = this.grid!
+      const size = this.previewSize
+      const { width, height, strip, openY } = size
+      const joined = this.isJoined
       const sideX = WHEEL_X + width + 2
       const y = (H - height) / 2
       const list = this.navBox(this.cameraLabels(folder), index, NAV_W)
@@ -457,12 +464,10 @@ export class Hud {
           { ...this.box('side', sideX, y, W - sideX - 2, H - y, this.sideText()), padding: 1 },
         ],
         images: [
-          ...tileBoxes(this.grid!, WHEEL_X, y),
-          ...(this.store.options.carousel
-            ? STRIPS.map(({ name, step }) => ({
-              name, x: WHEEL_X, y: step < 0 ? y - WHEEL_GAP - strip : y + height + WHEEL_GAP, w: width, h: strip,
-            }))
-            : []),
+          { name: 'picture', x: WHEEL_X, y: joined ? y - openY : y, w: width, h: joined ? size.joined : height },
+          ...this.strips.map(({ name, step }) => ({
+            name, x: WHEEL_X, y: step < 0 ? y - WHEEL_GAP - strip : y + height + WHEEL_GAP, w: width, h: strip,
+          })),
           ...(icon ? [ICON] : []),
         ],
       })
@@ -546,7 +551,7 @@ export class Hud {
   }
 
   private noteText(): string {
-    return isPreview(this.grid) && (this.note === LOADING || this.isSmall) ? '' : this.note
+    return isPreview(this.size) && (this.note === LOADING || this.isSmall) ? '' : this.note
   }
 
   private sideText(): string {
@@ -555,16 +560,16 @@ export class Hud {
 
   // A small preview has no room for an error, so that goes beside it too.
   private get isSmall(): boolean {
-    return isPreview(this.grid) && this.grid!.width < PREVIEW.width
+    return isPreview(this.size) && this.size!.width < PREVIEW.width
   }
 
   // ─── Images ────────────────────────────────────────────────────────────────
 
   // The selection moved. A picture from the buffer is sent right away; others
   // load when scrolling stops, or now if only the conversion is left. The old
-  // picture is never blanked: that would send as many tiles as the new one needs.
+  // picture is never blanked: that would send as much as the new one needs.
   private changeImage(): void {
-    if (this.screen.name !== 'cameras' || !this.grid) return
+    if (this.screen.name !== 'cameras' || !this.size) return
     const camera = this.cameras(this.screen.folder)[this.screen.index]
     if (cachedSnapshot(camera.imageURL)) return this.loadImage()
     this.loadID++
@@ -573,12 +578,12 @@ export class Hud {
     this.settleTimer = setTimeout(() => this.loadImage(), LOAD_SETTLE_MS)
   }
 
-  private clearTiles(id: number): void {
-    const grid = this.grid
-    if (!grid) return
-    void blankTile(grid.width, grid.height).then((blank) => {
-      if (id !== this.loadID) return
-      for (let i = 0; i < grid.cols * grid.rows; i++) this.display.image(`tile-${i}`, blank)
+  private clearPicture(id: number): void {
+    const { size } = this
+    if (!size) return
+    if (this.isJoined) return void this.sendJoined(id)
+    void blankPicture(size.width, size.height).then((blank) => {
+      if (id === this.loadID) this.display.image('picture', blank)
     })
   }
 
@@ -588,90 +593,123 @@ export class Hud {
     this.store.refreshConditions(fresh)
     const camera = this.cameras(this.screen.folder)[this.screen.index]
     void this.loadCamera(++this.loadID, camera, fresh)
-    this.fetchAhead(this.cameras(this.screen.folder), this.screen.index, this.bufferSteps(this.grid!))
+    this.fetchAhead(this.cameras(this.screen.folder), this.screen.index, this.bufferSteps(this.size!))
   }
 
   private async loadCamera(id: number, camera: CameraEntry, fresh: boolean): Promise<void> {
-    const grid = this.grid!
-    if (fresh && !isPreview(grid)) this.display.text('header', 'Refreshing...')
+    const size = this.size!
+    if (fresh && !isPreview(size)) this.display.text('header', 'Refreshing...')
     try {
-      const tiles = (!fresh && this.readyTiles(camera, grid)) || await this.prepare(camera, grid, fresh)
+      const pngs = (!fresh && this.readyPictures(camera, size)) || await this.prepare(camera, size, fresh)
       if (id !== this.loadID) return
-      if (!isPreview(grid)) this.display.text('header', this.cameraHeader())
+      if (!isPreview(size)) this.display.text('header', this.cameraHeader())
       this.updateCamera('')
-      tiles.slice(0, grid.cols * grid.rows).forEach((png, i) => this.display.image(`tile-${i}`, png))
+      if (this.isJoined) void this.sendJoined(id)
+      else this.display.image('picture', pngs[0])
     } catch (err) {
       if (id !== this.loadID) return
       log(`[hud] ${camera.title}: ${errorText(err)}`)
-      this.clearTiles(id)
-      if (!isPreview(grid)) this.display.text('header', this.cameraHeader())
+      this.clearPicture(id)
+      if (!isPreview(size)) this.display.text('header', this.cameraHeader())
       this.updateCamera(errorText(err))
     }
-    void this.fillBuffer(id, grid)
+    void this.fillBuffer(id, size)
   }
 
-  private get previewGrid(): TileGrid {
-    return previewGrid(this.store.options.preview)
+  private get previewSize(): WheelSize {
+    return previewSize(this.store.options.preview, this.store.options.neighbors)
   }
 
-  private get expandedGrid(): TileGrid {
-    return expandedGrid(this.store.options.size)
+  private get expandedSize(): PictureSize {
+    return expandedSize(this.store.options.full)
   }
 
-  private bufferSteps(grid: TileGrid): number[] {
-    return (isPreview(grid) ? BUFFER.wheel : BUFFER.expanded).map((step) => step * this.direction)
+  // Whether the open camera shares its image with a neighbor.
+  private get isJoined(): boolean {
+    return isPreview(this.size) && previewImages(this.store.options) < 3 && this.store.options.carousel
   }
 
-  private readyTiles(camera: CameraEntry, grid: TileGrid): number[][] | undefined {
+  // Neighbors with an image of their own.
+  private get strips(): typeof STRIPS {
+    if (!isPreview(this.size) || !this.store.options.carousel) return []
+    return STRIPS.slice(0, this.size.images - 1)
+  }
+
+  // Sends the open camera and the neighbors that share its image, as far as they
+  // are ready.
+  private async sendJoined(id: number): Promise<void> {
+    const { size, screen } = this
+    if (screen.name !== 'cameras' || !isPreview(size)) return
+    const join = ++this.joinID
+    const cameras = this.cameras(screen.folder)
+    const part = (step: number, place: number) => {
+      if (step && cameras.length < 2) return undefined
+      const pngs = this.readyPictures(cameras[wrap(screen.index + step, cameras.length)], size)
+      return pngs && this.parts.get(pngs)?.[place]
+    }
+    const png = await joinWheel(size.images === 1 ? part(-1, 1) : undefined, part(0, 0), part(1, 2), size)
+    if (id === this.loadID && join === this.joinID) this.display.image('picture', png)
+  }
+
+  private bufferSteps(size: PictureSize): number[] {
+    return (isPreview(size) ? BUFFER.wheel : BUFFER.expanded).map((step) => step * this.direction)
+  }
+
+  private readyPictures(camera: CameraEntry, size: PictureSize): number[][] | undefined {
     const snapshot = cachedSnapshot(camera.imageURL)
-    return snapshot ? this.ready.get(snapshot)?.get(grid) : undefined
+    return snapshot ? this.ready.get(snapshot)?.get(size) : undefined
   }
 
-  private async prepare(camera: CameraEntry, grid: TileGrid, fresh = false): Promise<number[][]> {
+  private async prepare(camera: CameraEntry, size: PictureSize, fresh = false): Promise<number[][]> {
     const { ready, store: { look } } = this // replaced when the look of the pictures changes
     const snapshot = await fetchSnapshot(camera.imageURL, fresh)
-    const tiles = isPreview(grid)
-      ? await renderWheel(snapshot.image, grid.width, grid.height, grid.strip!, look)
-      : await renderTiles(snapshot.image, grid, look)
-    ready.set(snapshot, (ready.get(snapshot) ?? new Map()).set(grid, tiles))
-    return tiles
+    let pngs: number[][]
+    if (isPreview(size)) {
+      const wheel = await renderWheel(snapshot.image, size, look)
+      pngs = wheel.pngs
+      if (size.images < 3) this.parts.set(pngs, wheel.parts)
+    } else pngs = [await renderWhole(snapshot.image, size, look)]
+    ready.set(snapshot, (ready.get(snapshot) ?? new Map()).set(size, pngs))
+    return pngs
   }
 
   // The glasses cannot hold hidden pictures: stacked images can only change
-  // order with a new page, which clears them. So the next three and the
-  // previous one wait here, fetched and converted, and only have to be sent. Each is kept
+  // order with a new page, which clears them. So the next three and the previous
+  // one wait here, fetched and converted, and only have to be sent. Each is kept
   // in both sizes, starting with the ones visible in the wheel.
-  private async fillBuffer(id: number, grid: TileGrid): Promise<void> {
+  private async fillBuffer(id: number, shown: PictureSize): Promise<void> {
     if (this.screen.name !== 'cameras') return
     const { folder, index } = this.screen
     const cameras = this.cameras(folder)
-    const other = isPreview(grid) ? this.expandedGrid : this.previewGrid
-    const steps = this.bufferSteps(grid)
-    const wanted: [number, TileGrid][] = [
-      ...steps.map((step): [number, TileGrid] => [step, grid]),
+    const other = isPreview(shown) ? this.expandedSize : this.previewSize
+    const steps = this.bufferSteps(shown)
+    const wanted: [number, PictureSize][] = [
+      ...steps.map((step): [number, PictureSize] => [step, shown]),
       [0, other],
-      ...steps.map((step): [number, TileGrid] => [step, other]),
+      ...steps.map((step): [number, PictureSize] => [step, other]),
     ]
-    const strips = isPreview(grid) && this.store.options.carousel && cameras.length > 1 ? STRIPS : []
+    const strips = cameras.length > 1 ? this.strips : []
     // With two cameras, the previous and the next one are the same.
-    const showStrips = (only?: CameraEntry) => strips.forEach(({ name, step, tile }) => {
+    const showStrips = (only?: CameraEntry) => strips.forEach(({ name, step, place }) => {
       const camera = cameras[wrap(index + step, cameras.length)]
-      const tiles = this.readyTiles(camera, grid)
-      if (tiles && (!only || only === camera)) this.display.image(name, tiles[tile])
+      const pngs = this.readyPictures(camera, shown)
+      if (pngs && (!only || only === camera)) this.display.image(name, pngs[place])
     })
     showStrips()
     for (const [step, size] of wanted) {
       if (id !== this.loadID) return // moved on; the new camera fills its own
       const camera = cameras[wrap(index + step, cameras.length)]
-      if (!camera || this.readyTiles(camera, size)) continue
+      if (!camera || this.readyPictures(camera, size)) continue
       try {
         await this.prepare(camera, size)
-        if (id === this.loadID && size === grid) showStrips(camera)
+        if (id !== this.loadID) return
+        if (size === shown) showStrips(camera)
+        if (size === shown && this.isJoined && (step === 1 || step === -1)) void this.sendJoined(id)
       } catch (err) {
         log(`[hud] Buffer ${camera.title}: ${errorText(err)}`)
         const strip = strips.find((s) => s.step === step)
-        if (strip && size === grid) {
-          const blank = await blankTile(grid.width, grid.strip!)
+        if (strip && size === shown && isPreview(shown)) {
+          const blank = await blankPicture(shown.width, shown.strip)
           if (id === this.loadID) this.display.image(strip.name, blank)
         }
       }
@@ -680,13 +718,13 @@ export class Hud {
 
   // ─── Shared layout ─────────────────────────────────────────────────────────
 
-  private enter(screen: Screen, grid: TileGrid | null): void {
+  private enter(screen: Screen, size: PictureSize | null): void {
     clearTimeout(this.settleTimer)
     this.stopListening()
     this.loadID++
     this.screen = screen
     if (screen.name !== 'cameras') this.keptFavorites = null
-    this.grid = grid
+    this.size = size
     this.onShow(screen.name === 'cameras' ? this.openID : null)
   }
 
@@ -744,9 +782,11 @@ export class Hud {
     const { options } = this.store
     const lookChanged = this.store.look !== this.lastLook
     const changed = (...keys: (keyof GlassesOptions)[]) => keys.some((key) => options[key] !== this.lastOptions[key])
-    const boxesChanged = this.screen.name === 'cameras' && this.screen.view === 'expanded' ? changed('size') : changed('carousel', 'icons', 'preview')
+    const boxesChanged = this.screen.name === 'cameras' && this.screen.view === 'expanded' ? changed('full') : changed('carousel', 'icons', 'preview', 'neighbors')
     if (lookChanged) this.ready = new WeakMap()
-    if (changed('size', 'preview')) log(`[hud] Preview ${options.preview}%, full view ${options.size}%`)
+    if (changed('full', 'preview', 'neighbors')) {
+      log(`[hud] Preview ${options.preview}%, carousel ${options.neighbors}%, ${plural(previewImages(options), 'image')}; full view ${options.full}%`)
+    }
     this.lastOptions = options
     this.lastLook = this.store.look
     const { screen } = this
