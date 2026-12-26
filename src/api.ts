@@ -1,8 +1,9 @@
+import { LAYERS, layerCameras } from './arcgis'
 import { CALTRANS_URLS, caltransCameras, fillMileposts, isOfflineCard } from './caltrans'
 import { log } from './debug'
 import { makeCanvas } from './hud/images'
-import type { StateID } from './states'
-import { errorText, type CameraEntry, type Road } from './types'
+import { STATES, type StateID } from './states'
+import { errorText, groupByRoad, type CameraEntry, type Road } from './types'
 
 // WSDOT sends no CORS headers, and pictures need them too, so every request goes through a proxy: the Vite
 // dev server in development, the Cloudflare Worker (worker/) in production.
@@ -64,18 +65,6 @@ export function wsdotCameras(raw: WSDOTCamera[]): CameraEntry[] {
   }]))
 }
 
-export function groupByRoad(cameras: CameraEntry[]): Road[] {
-  const roads = new Map<string, CameraEntry[]>()
-  for (const camera of cameras) {
-    const list = roads.get(camera.road)
-    if (list) list.push(camera)
-    else roads.set(camera.road, [camera])
-  }
-  return [...roads]
-    .map(([name, cameras]) => ({ name, cameras }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
-}
-
 export async function getJSON(url: string, accessCode: string): Promise<unknown[]> {
   const res = await get(`${url}?AccessCode=${encodeURIComponent(accessCode)}`)
   if (res.status === 400 || res.status === 401) throw new AccessCodeError()
@@ -96,13 +85,26 @@ async function fetchCaltrans(): Promise<CameraEntry[]> {
   for (const { reason } of failed) log(`[api] Caltrans district: ${errorText(reason)}`)
   if (failed.length === districts.length) throw failed[0].reason
   // By milepost, as one road runs through several districts.
-  return fillMileposts(districts.flatMap((d) => (d.status === 'fulfilled' ? d.value : []))).sort((a, b) => (a.milepost ?? 0) - (b.milepost ?? 0))
+  return byMilepost(districts.flatMap((d) => (d.status === 'fulfilled' ? d.value : [])))
+}
+
+const byMilepost = (cameras: CameraEntry[]) =>
+  fillMileposts(cameras).sort((a, b) => (a.milepost ?? 0) - (b.milepost ?? 0))
+
+async function fetchLayer(state: keyof typeof LAYERS): Promise<CameraEntry[]> {
+  const { agency } = STATES[state]
+  const res = await get(LAYERS[state].url)
+  if (!res.ok) throw new Error(`${agency} returned ${res.status}`)
+  const { features } = await res.json().catch(() => ({})) as { features?: { attributes: Record<string, string | number | null> }[] }
+  if (!features?.length) throw new Error(`Unexpected response from ${agency}`)
+  return byMilepost(layerCameras(state, features.map((f) => f.attributes)))
 }
 
 export async function fetchRoads(state: StateID, accessCode: string): Promise<Road[]> {
   log(`[api] Fetching camera list (${state})`)
   const cameras = state === 'CA' ? await fetchCaltrans()
-    : wsdotCameras((await getJSON(CAMERAS_URL, accessCode)) as WSDOTCamera[])
+    : state === 'WA' ? wsdotCameras((await getJSON(CAMERAS_URL, accessCode)) as WSDOTCamera[])
+    : await fetchLayer(state)
   const roads = groupByRoad(cameras)
   log(`[api] ${cameras.length} cameras, ${roads.length} roads`)
   return roads
@@ -123,7 +125,16 @@ const OFFLINE = 'Camera is offline'
 
 const snapshots = new Map<string, Snapshot>()
 const inFlight = new Map<string, Promise<Snapshot>>()
-const offline = new Map<string, number>() // Caltrans cameras without a picture, and when
+const offline = new Map<string, number>() // cameras without a picture, and when
+
+function setOffline(imageURL: string): never {
+  offline.set(imageURL, Date.now())
+  throw new Error(OFFLINE)
+}
+
+// Illinois sends one of two "Snapshots Unavailable" files, known by their size.
+const isIllinoisCard = (imageURL: string, bytes: number) =>
+  /^https:\/\/(?:cctv\.travelmidwest|www\.lakecountypassage)\.com\//.test(imageURL) && (bytes === 8325 || bytes === 7983)
 
 export function cachedSnapshot(imageURL: string): Snapshot | null {
   const hit = snapshots.get(imageURL)
@@ -155,9 +166,7 @@ function checkOffline(imageURL: string, image: Picture): void {
   if (!imageURL.startsWith('https://cwwp2.dot.ca.gov/')) return
   const [canvas, ctx] = makeCanvas(64, 52)
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
-  if (!isOfflineCard(ctx.getImageData(0, 0, canvas.width, canvas.height).data)) return
-  offline.set(imageURL, Date.now())
-  throw new Error(OFFLINE)
+  if (isOfflineCard(ctx.getImageData(0, 0, canvas.width, canvas.height).data)) setOffline(imageURL)
 }
 
 export async function fetchSnapshot(imageURL: string, fresh = false): Promise<Snapshot> {
@@ -171,8 +180,11 @@ export async function fetchSnapshot(imageURL: string, fresh = false): Promise<Sn
 
   const request = (async () => {
     const res = await get(imageURL)
+    if (res.status === 404) setOffline(imageURL)
     if (!res.ok) throw new Error(`Image unavailable (${res.status})`)
-    const image = await decode(await res.blob()).catch(() => {
+    const blob = await res.blob()
+    if (isIllinoisCard(imageURL, blob.size)) setOffline(imageURL)
+    const image = await decode(blob).catch(() => {
       throw new Error('Image could not be read')
     })
     checkOffline(imageURL, image)

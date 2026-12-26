@@ -1,5 +1,5 @@
 // The states Road View knows. Each has its own camera source, map and texts.
-export type StateID = 'WA' | 'CA'
+export type StateID = 'WA' | 'CA' | 'IL' | 'IA' | 'KY'
 
 export interface State {
   name: string
@@ -11,6 +11,9 @@ export interface State {
 export const STATES: Record<StateID, State> = {
   WA: { name: 'Washington', agency: 'WSDOT', needsCode: true, example: { road: 'I-90', place: 'Snoqualmie' } },
   CA: { name: 'California', agency: 'Caltrans', needsCode: false, example: { road: 'I-80', place: 'Truckee' } },
+  IL: { name: 'Illinois', agency: 'Illinois DOT', needsCode: false, example: { road: 'I-90', place: 'Peoria' } },
+  IA: { name: 'Iowa', agency: 'Iowa DOT', needsCode: false, example: { road: 'I-80', place: 'Des Moines' } },
+  KY: { name: 'Kentucky', agency: 'KYTC', needsCode: false, example: { road: 'I-65', place: 'Louisville' } },
 }
 
 export const isState = (value: string): value is StateID => value in STATES

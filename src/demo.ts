@@ -1,7 +1,8 @@
 // Sample data for development (?demo=1): runs both UIs without an access code.
 // Cameras and readings are WSDOT data from one morning, without timestamps so
 // they never go stale; the pictures are live. Not included in release builds.
-import { groupByRoad, wsdotCameras } from './api'
+import { wsdotCameras } from './api'
+import { groupByRoad } from './types'
 import type { ConditionData } from './conditions'
 import data from './demo-data.json'
 import type { Store } from './store'

@@ -5,7 +5,7 @@
 <h1 align="center">Road View</h1>
 
 <p align="center">
-  <strong>Live Washington and California highway cameras on your Even G2 glasses.</strong><br>
+  <strong>Live highway cameras from five states on your Even G2 glasses.</strong><br>
   See the road, the traffic and the weather before you get there.
 </p>
 
@@ -25,8 +25,9 @@ It runs inside the Even Realities app: the phone manages your cameras, and the
 
 ## What it does
 
-- **Live cameras.** Every active camera WSDOT or Caltrans lists, grouped by road.
-  Choose Washington or California in Settings. California needs no access code.
+- **Live cameras.** Every active camera the state lists, grouped by road. Choose
+  Washington, California, Illinois, Iowa or Kentucky in Settings. Only Washington
+  needs a free access code.
 - **Conditions beside the picture** (Washington)**.** Temperature, traffic in each direction,
   sky, wind, mountain pass reports and alerts, when WSDOT has them near the
   camera.
@@ -156,6 +157,9 @@ The listing text, screenshots and privacy policy are in [`listing/`](listing/lis
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — open work
 
 Camera images and road data come from the Washington State Department of
-Transportation (WSDOT) and the California Department of Transportation (Caltrans),
-and the coastline and lakes from the US Census Bureau. Road View is not affiliated
-with either department.
+Transportation (WSDOT), the California Department of Transportation (Caltrans),
+the Illinois Department of Transportation (Gateway Traveler Information,
+[CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/)), the Iowa Department
+of Transportation and the Kentucky Transportation Cabinet, and the other roads,
+coastline and lakes from the US Census Bureau. Road View is not affiliated with any
+of them.

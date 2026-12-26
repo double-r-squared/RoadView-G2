@@ -2,6 +2,7 @@
 // GET /proxy?url=<encoded-url>: CORS proxy for camera lists and image
 // hosts. Only hosts in hosts.ts are forwarded.
 // GET /widget?cameras=<json>: content of the Dashboard widget, see widget.ts.
+import { isLayer } from './hosts'
 import { fetchAllowed, UpstreamError } from './upstream'
 import { widgetContent, type WidgetEnv } from './widget'
 
@@ -33,10 +34,10 @@ export default {
     const raw = searchParams.get('url')
     if (!raw) return reply('Missing ?url= parameter', 400)
     try {
-      // Caltrans' camera lists are large and rarely change. Cloudflare compresses
-      // them only when they are marked as text.
+      // Camera lists are large and rarely change. Cloudflare compresses Caltrans'
+      // only when they are marked as text.
       const list = CALTRANS_LIST.test(raw)
-      const upstream = await fetchAllowed(raw, list ? LIST_CACHE : {})
+      const upstream = await fetchAllowed(raw, list || isLayer(raw) ? LIST_CACHE : {})
       const response = new Response(upstream.body, upstream)
       if (list && upstream.ok) response.headers.set('Content-Type', 'text/plain; charset=utf-8')
       response.headers.delete('Set-Cookie')

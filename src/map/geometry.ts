@@ -1,5 +1,8 @@
 import type { StateID } from '../states'
-import california from './california.json' // both built by tools/map-data.py
+import california from './california.json' // all built by tools/map-data.py
+import illinois from './illinois.json'
+import iowa from './iowa.json'
+import kentucky from './kentucky.json'
 import washington from './washington.json'
 
 // Positions on the map are miles east and south of latitude and longitude 0,
@@ -37,7 +40,14 @@ function decode(line: number[], east: number): Line {
   return points
 }
 
-const SOURCES = { WA: { data: washington, middle: 47.4 }, CA: { data: california, middle: 37.3 } }
+interface Source { data: { roads: Record<string, number[][]>; shore: number[][]; water: number[][]; border: number[] }; middle: number }
+const SOURCES: Record<StateID, Source> = {
+  WA: { data: washington, middle: 47.4 },
+  CA: { data: california, middle: 37.3 },
+  IL: { data: illinois, middle: 40 },
+  IA: { data: iowa, middle: 42 },
+  KY: { data: kentucky, middle: 37.8 },
+}
 const loaded = new Map<StateID, StateMap>()
 
 function load(state: StateID): StateMap {
@@ -60,9 +70,26 @@ export function setMap(state: StateID): void {
 
 export const project = (latitude: number, longitude: number): Point => [longitude * map.east, -latitude * MILES_NORTH]
 
-// "I-5", "US 97A" and "US 395 NSC" are roads; "Ferries" is not.
+// "I-5", "US 97A" and "US 395 NSC" are roads; "Ferries" is not. Where two roads can
+// share a number, the map has their whole names.
 export function roadLines(name: string): Line[] {
-  return map.roads.get(name.replace(/^(I|US|SR)[-\s]*/, '')) ?? []
+  return map.roads.get(name) ?? map.roads.get(name.replace(/^(I|US|SR)[-\s]*/, '')) ?? []
+}
+
+// The interstate a camera without a road name looks at, or null if none is close.
+// Where two run together, the lower number.
+export function nearestInterstate(state: StateID, latitude?: number, longitude?: number): string | null {
+  if (latitude === undefined || longitude === undefined) return null
+  const { east, roads } = load(state)
+  const at: Point = [longitude * east, -latitude * MILES_NORTH]
+  const near = [...roads].filter(([name]) => name.startsWith('I-')).map(([name, lines]) => {
+    const [x, y] = snap(at, lines)
+    const miles = Math.hypot(x - at[0], y - at[1])
+    return { name, number: Number(name.slice(2)), miles: miles || Infinity } // snap returns the point itself when none is close
+  })
+  const best = Math.min(...near.map((r) => r.miles))
+  if (best > 0.6) return null
+  return near.filter((r) => r.miles < best + 0.15).sort((a, b) => a.number - b.number)[0].name
 }
 
 export function inState([x, y]: Point): boolean {

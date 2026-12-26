@@ -58,14 +58,15 @@ export function cameraID(url: string): number {
 // Some cameras have no milepost. They get that of the nearest one on their road, so
 // they take their place along it.
 export function fillMileposts(cameras: CameraEntry[]): CameraEntry[] {
+  const known = cameras.filter((c) => c.milepost !== undefined && c.latitude !== undefined && c.longitude !== undefined)
   return cameras.map((camera) => {
     const { latitude, longitude, road } = camera
     if (camera.milepost !== undefined || latitude === undefined || longitude === undefined) return camera
     let best = Infinity
     let milepost: number | undefined
-    for (const other of cameras) {
-      if (other.road !== road || other.milepost === undefined || other.latitude === undefined || other.longitude === undefined) continue
-      const d = Math.hypot(other.latitude - latitude, (other.longitude - longitude) * 0.8)
+    for (const other of known) {
+      if (other.road !== road) continue
+      const d = Math.hypot(other.latitude! - latitude, (other.longitude! - longitude) * 0.8)
       if (d < best) [best, milepost] = [d, other.milepost]
     }
     return { ...camera, milepost }

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { groupByRoad, wsdotCameras } from '../src/api'
+import { wsdotCameras } from '../src/api'
+import { groupByRoad } from '../src/types'
 import { cameraID, cameraName, caltransCameras, fillMileposts, isOfflineCard } from '../src/caltrans'
 import { Store } from '../src/store'
 import worker from '../worker/src/index'

@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Rebuilds src/map/washington.json and california.json: state highways (WSDOT, Caltrans),
-large lakes and the shoreline (Census), and the border including the sea.
+"""Rebuilds the state maps in src/map: highways (WSDOT, Caltrans, or the Census for the
+other states), large lakes and the shoreline (Census), and the border including the sea.
 
-Run: python3 tools/map-data.py [washington] [california]
+Run: python3 tools/map-data.py [washington] [california] [iowa] [illinois] [kentucky]
+The Census roads need ogr2ogr (GDAL).
 Coordinates are whole ten-thousandths of a degree; each line starts at a point
 and continues with differences.
 """
-import io, json, math, pathlib, re, sys, urllib.parse, urllib.request, zipfile
+import io, json, math, pathlib, re, subprocess, sys, tempfile, urllib.parse, urllib.request, zipfile
 
 WSDOT = 'https://data.wsdot.wa.gov/arcgis/rest/services/Shared/'
 CENSUS = 'https://www2.census.gov/geo/tiger/GENZ2023/kml/cb_2023_us_state_500k.zip'
 LAKES = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Hydro/MapServer/1'
 CALTRANS = 'https://caltrans-gis.dot.ca.gov/arcgis/rest/services/CHhighway/SHN_Odometer/FeatureServer/0'
 STATES = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/0'
+ROADS = 'https://www2.census.gov/geo/tiger/TIGER2023/PRISECROADS/tl_2023_{0}_prisecroads.zip'
 OUT = pathlib.Path(__file__).parent.parent / 'src/map'
 
 
@@ -153,5 +155,57 @@ def california():
     save('california', roads, shoreline('CA', 0.003), outlines(shapes, 0.03, 0.0015), encode(outline))
 
 
-for state in sys.argv[1:] or ['washington', 'california']:
-    {'washington': washington, 'california': california}[state]()
+def census(name, code, fips, box, keep=()):
+    # Any state: interstates, US highways, and state highways of 30 miles or more or in
+    # `keep`, named as on the camera lists: "I-80", "US 30", "IA 9", "US 41A".
+    with tempfile.TemporaryDirectory() as folder:
+        archive, out = pathlib.Path(folder, 'roads.zip'), pathlib.Path(folder, 'roads.json')
+        with urllib.request.urlopen(ROADS.format(fips), timeout=120) as res:
+            archive.write_bytes(res.read())
+        subprocess.run(['ogr2ogr', '-f', 'GeoJSON', '-t_srs', 'EPSG:4326', '-lco', 'COORDINATE_PRECISION=5', '-where', "RTTYP IN ('I','U','S')",
+                        str(out), f'/vsizip/{archive}'], check=True)
+        features = json.loads(out.read_text())['features']
+    pieces = {}
+    for f in features:
+        found = re.match(r'(?:[NSEW] )?(I-|US Hwy|State (?:Hwy|Rte)) ?(\d+)( Alt)?(?: [NSEW])?$', f['properties']['FULLNAME'] or '')
+        if found:
+            kind = {'I': 'I-', 'U': 'US '}.get(found[1][0], f'{code} ')
+            geometry = f['geometry']
+            paths = [geometry['coordinates']] if geometry['type'] == 'LineString' else geometry['coordinates']
+            pieces.setdefault(f"{kind}{found[2]}{'A' if found[3] else ''}", []).extend(simplify(p, 0.0005) for p in paths)
+    roads = {}
+    for road, paths in sorted(pieces.items()):
+        # The two directions are drawn once: pieces whose points are all beside a longer one go.
+        kept, near = [], set()
+        for p in sorted(joined(paths), key=lambda p: -sum(math.dist(a, b) for a, b in zip(p, p[1:]))):
+            dense = [(a[0] + (b[0] - a[0]) * t / n, a[1] + (b[1] - a[1]) * t / n) for a, b in zip(p, p[1:])
+                     for n in [max(1, int(math.dist(a, b) / 0.002))] for t in range(n + 1)]
+            cell = lambda q: (round(q[0] / 0.004), round(q[1] / 0.004))
+            if sum(cell(q) in near for q in dense) < 0.7 * len(dense):
+                kept.append(p)
+            near |= {(x + i, y + j) for x, y in map(cell, dense) for i in (-1, 0, 1) for j in (-1, 0, 1)}
+        miles = sum(math.dist(a, b) for p in kept for a, b in zip(p, p[1:])) * 60
+        if road.startswith(f'{code} ') and miles < 30 and road not in keep:
+            continue
+        lines = [encode(simplify(p, 0.0035)) for p in kept]
+        roads[road] = [line for line in lines if len(line) > 2 and max(map(abs, line[2:])) > 20]
+    outline = max(query(STATES, 0.004, f"STATE='{fips}'")[0]['geometry']['rings'], key=len)
+    lakes = query(LAKES, 0.002, "AREAWATER>=12000000 AND MTFCC IN ('H2030','H2040')", geometry=box,
+                  geometryType='esriGeometryEnvelope', inSR=4326, spatialRel='esriSpatialRelIntersects')
+    # The shoreline leaves out Lake Michigan, which the border includes.
+    shore = shoreline(code, 0.003)
+    land = [[(sum(line[0:i + 1:2]) / 1e4, sum(line[1:i + 2:2]) / 1e4) for i in range(0, len(line), 2)] for line in shore]
+    shapes = [f['geometry']['rings'] for f in lakes
+              if any(inside(ring, *(sum(p[i] for p in f['geometry']['rings'][0]) / len(f['geometry']['rings'][0]) for i in (0, 1))) for ring in land)]
+    save(name, roads, shore, outlines(shapes, 0.03, 0.0015), encode(outline))
+
+
+BUILDERS = {
+    'washington': washington,
+    'california': california,
+    'iowa': lambda: census('iowa', 'IA', '19', '-96.7,40.3,-90.1,43.6'),
+    'illinois': lambda: census('illinois', 'IL', '17', '-91.6,36.9,-87.0,42.6'),
+    'kentucky': lambda: census('kentucky', 'KY', '21', '-89.6,36.4,-81.9,39.2', {'KY 841', 'KY 446', 'KY 461', 'KY 911', 'KY 22'}),
+}
+for state in sys.argv[1:] or BUILDERS:
+    BUILDERS[state]()

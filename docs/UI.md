@@ -27,7 +27,7 @@ one yellow action color, and pixel icons from even-toolkit under MIT.
   that fits stays still. One that is too long or crowded (`frame()` in
   `src/map/geometry.ts`) is shown at 12 px per mile, can be dragged, and gets an
   overview. A tap picks the nearest camera within 44 px. The data is
-  `src/map/washington.json` and `california.json`, rebuilt by `tools/map-data.py`.
+  one file for each state in `src/map`, rebuilt by `tools/map-data.py`.
   `setMap()` in `src/map/geometry.ts` picks one; the store calls it.
 - **My location** (off by default) uses `LocationWatcher` (`src/location.ts`) while a
   road map or Settings is open. It is never saved, logged or sent, and nothing is
@@ -339,5 +339,18 @@ Every frame has the same 27 cells and stays within the 540 px footer width.
   prefixes and shorthand down to the place; `place` is the town, which search also finds.
 - About one Caltrans camera in five sends a white "Temporarily Unavailable" card.
   `isOfflineCard()` spots it, and the glasses say `Camera is offline` instead.
+- Iowa, Illinois and Kentucky (`src/arcgis.ts`) publish an open ArcGIS layer: one request,
+  10 to 100 KB compressed, kept by the proxy for an hour. `resultType=standard` returns all
+  rows at once. The proxy allows only these three layers (`worker/src/hosts.ts`).
+  - Iowa: `linear_reference` is the milepost. The view of weather and rest area cameras is
+    in `ImageName`. About one camera in eight has no picture (404).
+  - Illinois: one entry for each direction of a crossing, no mileposts, so cameras are in
+    order along the main direction of the road. Local streets are grouped by county.
+    Chicago's expressway cameras name only the cross street; `nearestInterstate()` finds
+    the road. Offline cameras send one of two files, known by their size.
+  - Kentucky: I-71/75 is listed under I-75, whose mileposts it has. Indiana's cameras are
+    left out; most no longer work.
+- A picture that answers 404 also shows as `Camera is offline`.
+- `fitName()` keeps the direction when a name is cut in the list: `Fayette S..., N`.
 - Traffic, weather, pass reports and alerts are WSDOT's. `conditionsFor()` ignores
   cameras south of latitude 45, since other states share road numbers and mileposts.

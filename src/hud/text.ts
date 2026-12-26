@@ -16,6 +16,12 @@ export function fit(text: string, px: number): string {
   return pxTruncate(text.replace(/\s+/g, ' ').trim(), px)
 }
 
+// Keeps the direction at the end of a name that is cut: "Fayette..., N".
+export function fitName(name: string, px: number): string {
+  const [, place, side] = /^(.+)(, [NSEW][NSEWB]?)$/.exec(name) ?? []
+  return side && getTextWidth(name) > px ? fit(place, px - getTextWidth(side)) + side : fit(name, px)
+}
+
 // Whether the glasses show all of a text without scrolling, with a line to spare
 // in case they wrap it differently.
 export function fitsBox(text: string, width: number, height: number): boolean {
@@ -47,7 +53,7 @@ export function navText(labels: readonly string[], index: number, px: number, li
   const { start, end, above, below } = navWindow(labels.length, index, lines)
   const arrow = (glyph: string) => spaces((px - getTextWidth(glyph)) / 2) + glyph
   const rows = labels.slice(start, end).map((label, i) =>
-    (start + i === index ? MARKER : INDENT) + fit(label, px - MARKER_W))
+    (start + i === index ? MARKER : INDENT) + fitName(label, px - MARKER_W))
   return [...(above ? [arrow('↑')] : []), ...rows, ...(below ? [arrow('↓')] : [])].join('\n')
 }
 

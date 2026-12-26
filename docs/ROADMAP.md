@@ -32,20 +32,23 @@ and show an error only when none of the cameras in the folder has an image.
 
 ## More states
 
-Washington and California are in. A state needs: an entry in `src/states.ts`, a camera
-list reader like `src/caltrans.ts`, its picture hosts in `worker/src/hosts.ts`, its map
-in `tools/map-data.py`, and its place names in `worker/voice/hint.ts`.
+Washington, California, Illinois, Iowa and Kentucky are in. A state needs: an entry in
+`src/states.ts`, a camera list reader (`src/arcgis.ts` for ArcGIS layers), its hosts in
+`worker/src/hosts.ts`, its map in `tools/map-data.py` (`census()` works for any state)
+and `src/map/geometry.ts`, and its place names in `worker/voice/hint.ts`.
 Checked December 26, 2026:
 
-| Source | Cameras | Key |
+| Source | Cameras | What is missing |
 | --- | --- | --- |
-| Iowa (public ArcGIS layer) | 1,236 | none; terms not read yet |
-| Oregon (TripCheck API) | not counted | free account; terms to accept |
-| Ohio (OHGO API) | not counted | registration |
-| Idaho, Utah, Arizona, Georgia, Wisconsin, Alaska, Louisiana, Connecticut | not counted | one per state, 10 calls a minute; all use the same 511 format |
+| Oregon (TripCheck API) | not counted | free account with password |
+| Ohio (OHGO API) | not counted | free account with password |
+| Idaho, Utah, Arizona, Georgia, Wisconsin, Alaska, Louisiana, Connecticut, North Carolina | not counted | free account with password for a key, one per state; all use the same 511 format |
 | Nevada | same 511 format | new keys are not being approved |
-| Maryland (CHART) | 554 | none, but video only, no still pictures |
+| New Mexico (nmroads.com) | 183 | no key, pictures work; no terms for reuse found, ask first |
+| Michigan (MiDrive) | 811 | no key, pictures work; no terms for reuse found, ask first |
+| Nebraska | 841 | open layer, but over half of the pictures are missing |
+| Maryland, Delaware, Missouri, Arkansas | - | video only, no still pictures |
 
 - 511 keys belong in the Worker, which must cache the list to stay under the limit.
-- California has no traffic, weather or alerts yet. Caltrans publishes lane closures,
+- Only Washington has traffic, weather and alerts. Caltrans publishes lane closures,
   chain controls and road weather as separate files.

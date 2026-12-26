@@ -14,6 +14,18 @@ export interface Road {
   cameras: CameraEntry[]
 }
 
+export function groupByRoad(cameras: CameraEntry[]): Road[] {
+  const roads = new Map<string, CameraEntry[]>()
+  for (const camera of cameras) {
+    const list = roads.get(camera.road)
+    if (list) list.push(camera)
+    else roads.set(camera.road, [camera])
+  }
+  return [...roads]
+    .map(([name, cameras]) => ({ name, cameras }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
+}
+
 export type Theme = 'light' | 'dark' | 'system'
 
 export type LoadStatus =

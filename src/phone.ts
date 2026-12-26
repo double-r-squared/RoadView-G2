@@ -527,7 +527,7 @@ export class PhoneUI {
           el('span', 'value', status.kind === 'loading' ? 'Loading...' : count ? `${count} on ${plural(store.roads.length, 'road')}` : 'Not loaded'),
           iconButton(refreshIcon, 'Refresh cameras', () => void store.load())),
         error,
-        !needsCode && el('p', 'dim', 'Pictures only. Traffic, weather and alerts are for Washington.'))
+        !needsCode && el('p', 'dim', `Pictures from ${STATES[store.state].agency}. Traffic, weather and alerts are for Washington.`))
     }
 
     const input = el('input', 'input') as HTMLInputElement
