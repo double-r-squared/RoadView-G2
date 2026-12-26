@@ -11,8 +11,8 @@ const layer = (path: string, fields: string) =>
   `https://${path}/FeatureServer/0/query?where=1%3D1&outFields=${fields}&returnGeometry=false&resultType=standard&f=json`
 
 const text = (value: string | number | null | undefined) => String(value ?? '').replace(/\s+/g, ' ').trim()
-const upper = (word: string) => (word ? word[0].toUpperCase() + word.slice(1) : word)
-const list = (...parts: string[]) => parts.filter(Boolean).join(', ')
+export const upper = (word: string) => (word ? word[0].toUpperCase() + word.slice(1) : word)
+export const list = (...parts: string[]) => parts.filter(Boolean).join(', ')
 const mile = (number: string) => `Mile ${Number(number)}`
 
 // ─── Iowa ────────────────────────────────────────────────────────────────────
@@ -129,7 +129,7 @@ function illinois(row: Row): CameraEntry | null {
 }
 
 // Without mileposts: along the direction the road mostly runs, west to east or south to north.
-function inOrder(cameras: CameraEntry[]): CameraEntry[] {
+export function inOrder(cameras: CameraEntry[]): CameraEntry[] {
   return groupByRoad(cameras).flatMap(({ name: road, cameras: list }) => {
     const range = (values: number[]) => Math.max(...values) - Math.min(...values)
     const east = range(list.map((c) => c.longitude ?? 0)) * 0.75 > range(list.map((c) => c.latitude ?? 0))
@@ -141,7 +141,7 @@ function inOrder(cameras: CameraEntry[]): CameraEntry[] {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-function base(url: string | number | null, latitude: string | number | null, longitude: string | number | null) {
+export function base(url: string | number | null, latitude: string | number | null, longitude: string | number | null) {
   return { cameraID: cameraID(text(url)), imageURL: text(url), latitude: Number(latitude) || undefined, longitude: Number(longitude) || undefined }
 }
 

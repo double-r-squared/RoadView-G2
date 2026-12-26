@@ -3,6 +3,7 @@ import california from './california.json' // all built by tools/map-data.py
 import illinois from './illinois.json'
 import iowa from './iowa.json'
 import kentucky from './kentucky.json'
+import newMexico from './new-mexico.json'
 import washington from './washington.json'
 
 // Positions on the map are miles east and south of latitude and longitude 0,
@@ -47,6 +48,7 @@ const SOURCES: Record<StateID, Source> = {
   IL: { data: illinois, middle: 40 },
   IA: { data: iowa, middle: 42 },
   KY: { data: kentucky, middle: 37.8 },
+  NM: { data: newMexico, middle: 34.4 },
 }
 const loaded = new Map<StateID, StateMap>()
 

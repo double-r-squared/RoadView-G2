@@ -32,7 +32,7 @@ and show an error only when none of the cameras in the folder has an image.
 
 ## More states
 
-Washington, California, Illinois, Iowa and Kentucky are in. A state needs: an entry in
+Washington, California, Illinois, Iowa, Kentucky and New Mexico are in. A state needs: an entry in
 `src/states.ts`, a camera list reader (`src/arcgis.ts` for ArcGIS layers), its hosts in
 `worker/src/hosts.ts`, its map in `tools/map-data.py` (`census()` works for any state)
 and `src/map/geometry.ts`, and its place names in `worker/voice/hint.ts`.
@@ -44,8 +44,7 @@ Checked December 26, 2026:
 | Ohio (OHGO API) | not counted | free account with password |
 | Idaho, Utah, Arizona, Georgia, Wisconsin, Alaska, Louisiana, Connecticut, North Carolina | not counted | free account with password for a key, one per state; all use the same 511 format |
 | Nevada | same 511 format | new keys are not being approved |
-| New Mexico (nmroads.com) | 183 | no key, pictures work; no terms for reuse found, ask first |
-| Michigan (MiDrive) | 811 | no key, pictures work; no terms for reuse found, ask first |
+| Michigan (MiDrive) | 811 | no key, but [Michigan.gov's terms](https://www.michigan.gov/policies) forbid automated access and showing its images without written permission |
 | Nebraska | 841 | open layer, but over half of the pictures are missing |
 | Maryland, Delaware, Missouri, Arkansas | - | video only, no still pictures |
 

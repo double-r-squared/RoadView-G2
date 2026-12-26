@@ -2,6 +2,7 @@ import { LAYERS, layerCameras } from './arcgis'
 import { CALTRANS_URLS, caltransCameras, fillMileposts, isOfflineCard } from './caltrans'
 import { log } from './debug'
 import { makeCanvas } from './hud/images'
+import { NEW_MEXICO_URL, newMexicoCameras, type NewMexicoCamera } from './new-mexico'
 import { STATES, type StateID } from './states'
 import { errorText, groupByRoad, type CameraEntry, type Road } from './types'
 
@@ -100,10 +101,19 @@ async function fetchLayer(state: keyof typeof LAYERS): Promise<CameraEntry[]> {
   return byMilepost(layerCameras(state, features.map((f) => f.attributes)))
 }
 
+async function fetchNewMexico(): Promise<CameraEntry[]> {
+  const res = await get(NEW_MEXICO_URL)
+  if (!res.ok) throw new Error(`NMDOT returned ${res.status}`)
+  const { cameraInfo } = await res.json().catch(() => ({})) as { cameraInfo?: NewMexicoCamera[] }
+  if (!cameraInfo?.length) throw new Error('Unexpected response from NMDOT')
+  return newMexicoCameras(cameraInfo)
+}
+
 export async function fetchRoads(state: StateID, accessCode: string): Promise<Road[]> {
   log(`[api] Fetching camera list (${state})`)
   const cameras = state === 'CA' ? await fetchCaltrans()
     : state === 'WA' ? wsdotCameras((await getJSON(CAMERAS_URL, accessCode)) as WSDOTCamera[])
+    : state === 'NM' ? await fetchNewMexico()
     : await fetchLayer(state)
   const roads = groupByRoad(cameras)
   log(`[api] ${cameras.length} cameras, ${roads.length} roads`)
@@ -132,9 +142,14 @@ function setOffline(imageURL: string): never {
   throw new Error(OFFLINE)
 }
 
-// Illinois sends one of two "Snapshots Unavailable" files, known by their size.
-const isIllinoisCard = (imageURL: string, bytes: number) =>
-  /^https:\/\/(?:cctv\.travelmidwest|www\.lakecountypassage)\.com\//.test(imageURL) && (bytes === 8325 || bytes === 7983)
+// What Illinois ("Snapshots Unavailable") and New Mexico (the 511 logo) send for a camera
+// without a picture: always the same files, known by their size.
+const CARDS: Record<string, number[]> = {
+  'cctv.travelmidwest.com': [8325, 7983],
+  'www.lakecountypassage.com': [8325, 7983],
+  'ss.nmroads.com': [86591],
+}
+const isCard = (imageURL: string, bytes: number) => CARDS[new URL(imageURL).hostname]?.includes(bytes)
 
 export function cachedSnapshot(imageURL: string): Snapshot | null {
   const hit = snapshots.get(imageURL)
@@ -183,7 +198,7 @@ export async function fetchSnapshot(imageURL: string, fresh = false): Promise<Sn
     if (res.status === 404) setOffline(imageURL)
     if (!res.ok) throw new Error(`Image unavailable (${res.status})`)
     const blob = await res.blob()
-    if (isIllinoisCard(imageURL, blob.size)) setOffline(imageURL)
+    if (isCard(imageURL, blob.size)) setOffline(imageURL)
     const image = await decode(blob).catch(() => {
       throw new Error('Image could not be read')
     })

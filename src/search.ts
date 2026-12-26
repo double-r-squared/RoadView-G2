@@ -8,7 +8,7 @@ const SHORT: Record<string, string> = {
 // "I-90", "i 90" and "I90" all become "i90"; "Highway 2" becomes "2".
 function words(text: string): string[] {
   return text.toLowerCase()
-    .replace(/\b(i|sr|us|il|ia|ky)[\s-]*(\d+)/g, '$1$2')
+    .replace(/\b(i|sr|us|il|ia|ky|nm)[\s-]*(\d+)/g, '$1$2')
     .replace(/\b(?:interstate|highway|hwy|state route|route)\s+(\d+)/g, '$1')
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
@@ -18,7 +18,7 @@ function words(text: string): string[] {
 // Mileposts are left out, or "90" would find cameras at MP 90 on other roads.
 function cameraWords(camera: CameraEntry): string[] {
   const road = words(camera.road)
-  const numbers = road.flatMap((w) => /^(?:i|sr|us|il|ia|ky)(\d+)$/.exec(w)?.[1] ?? [])
+  const numbers = road.flatMap((w) => /^(?:i|sr|us|il|ia|ky|nm)(\d+)$/.exec(w)?.[1] ?? [])
   return [...road, ...numbers, ...words(shortTitle(camera.title)), ...words(camera.place ?? '')]
 }
 

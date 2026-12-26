@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { getTextWidth } from '@evenrealities/pretext'
 import { fitName } from '../src/hud/text'
 import { illinoisName, iowaName, kentuckyName, layerCameras, LAYERS } from '../src/arcgis'
+import { newMexicoCameras, newMexicoName } from '../src/new-mexico'
 import { nearestInterstate, roadLines, setMap } from '../src/map/geometry'
 import { searchCameras } from '../src/search'
 import { parseAllowedTarget } from '../worker/src/hosts'
 
-describe('cameras of Iowa, Illinois and Kentucky', () => {
+describe('cameras of Iowa, Illinois, Kentucky and New Mexico', () => {
   it('names Iowa\'s by place and view', () => {
     for (const [name, view, title] of [
       ['AM - I-35 @ MM 104.3 (E 1st St - Huxley)', '', 'E 1st St - Huxley'],
@@ -50,6 +51,25 @@ describe('cameras of Iowa, Illinois and Kentucky', () => {
     ]) expect(illinoisName(name, direction)).toBe(title)
   })
 
+  it('names New Mexico\'s and puts them in order', () => {
+    for (const [name, road, title] of [
+      ['I-25 NB @ Lohman', 'I-25', 'Lohman, NB'],
+      ['I-25NB @ Central', 'I-25', 'Central, NB'],
+      ['I-40 @ Sedillo Hill WB', 'I-40', 'Sedillo Hill, WB'],
+      ['I-10 Lordsburg @ MM 12', 'I-10', 'Lordsburg, mile 12'],
+      ['I-25 SB Frontage Rd @ Candelaria', 'I-25', 'Frontage Rd at Candelaria, SB'],
+      ['I-10 / I-25 Interchange I-25', 'I-25', 'I-10/I-25 interchange'],
+      ['US 64/87 @ Capulin', 'US 64', 'Capulin'],
+      ['PDN EB @ Edith', 'Paseo del Norte', 'Edith, EB'],
+      ['Coors @ N of I-40', 'Coors Blvd', 'N of I-40'],
+      ['Jefferson @ PDN', 'Other', 'Jefferson at Paseo del Norte'],
+      ['Vaughn', 'Other', 'Vaughn'],
+    ]) expect(newMexicoName(name)).toEqual({ road, title })
+    const camera = (title: string, lat: number, enabled = true) => ({ title, lat, lon: -106, grouping: 'Santa Fe Area', enabled, snapshotFile: `http://ss.nmroads.com/snapshots/${title}.jpg` })
+    const cameras = newMexicoCameras([camera('I-25 @ B', 36), camera('I-25 @ A', 35), camera('I-25 @ C', 37, false)])
+    expect(cameras.map((c) => [c.title, c.place])).toEqual([['A', 'Santa Fe'], ['B', 'Santa Fe']])
+  })
+
   it('puts them on their roads', () => {
     const row = (CameraLocation: string, owner: string, x: number, y: number) =>
       ({ CameraLocation, CameraDirection: 'N', ImgPath: `https://travelmidwest.com/showCamera?id=IL-${owner}-1`, SnapShot: `https://cctv.travelmidwest.com/${CameraLocation}.jpg`, x, y })
@@ -72,7 +92,7 @@ describe('cameras of Iowa, Illinois and Kentucky', () => {
   })
 
   it('has their maps', () => {
-    for (const [state, roads] of [['IA', ['I-80', 'US 30', 'IA 9']], ['IL', ['I-55', 'US 12', 'IL 83']], ['KY', ['I-65', 'US 41A', 'KY 841']]] as const) {
+    for (const [state, roads] of [['IA', ['I-80', 'US 30', 'IA 9']], ['IL', ['I-55', 'US 12', 'IL 83']], ['KY', ['I-65', 'US 41A', 'KY 841']], ['NM', ['I-25', 'US 550', 'NM 528']]] as const) {
       setMap(state)
       for (const road of roads) expect(roadLines(road).length, road).toBeGreaterThan(0)
       expect(roadLines('Lake County')).toEqual([])

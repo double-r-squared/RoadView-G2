@@ -17,6 +17,9 @@ const IOWA = 'Iowa highway cameras: I-80, I-35, I-29, I-380, I-235, I-74, US 20,
 const KENTUCKY = 'Kentucky highway cameras: I-64, I-65, I-71, I-75, I-24, I-69, I-264, I-265, I-275, I-471, US 23, US 41, KY 80, KY 841. '
   + 'Louisville, Lexington, Covington, Florence, Bowling Green, Elizabethtown, Frankfort, Paducah, Henderson, Hopkinsville, '
   + 'Dixie Highway, Shelbyville Road, Bardstown Road, Grinstead Drive, Jefferson County.'
-const HINTS: Record<string, string> = { CA: CALIFORNIA, IL: ILLINOIS, IA: IOWA, KY: KENTUCKY }
+const NEW_MEXICO = 'New Mexico highway cameras: I-25, I-40, I-10, US 550, US 70, US 285, US 64, NM 528. Albuquerque, Santa Fe, Las Cruces, '
+  + 'La Bajada, Glorieta, Raton Pass, Gallup, Tucumcari, Santa Rosa, Moriarty, Edgewood, Sedillo Hill, Clines Corners, Bernalillo, '
+  + 'Paseo del Norte, Coors, Rio Bravo, Lordsburg, Espanola, Continental Divide.'
+const HINTS: Record<string, string> = { CA: CALIFORNIA, IL: ILLINOIS, IA: IOWA, KY: KENTUCKY, NM: NEW_MEXICO }
 
 export const hint = (state: string | null): string => (HINTS[state ?? ''] ?? WASHINGTON)

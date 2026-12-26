@@ -350,6 +350,8 @@ Every frame has the same 27 cells and stays within the 540 px footer width.
     the road. Offline cameras send one of two files, known by their size.
   - Kentucky: I-71/75 is listed under I-75, whose mileposts it has. Indiana's cameras are
     left out; most no longer work.
+- New Mexico (`src/new-mexico.ts`): the list behind nmroads.com. No mileposts, so cameras are
+  in order along the road, as in Illinois. Offline cameras send the 511 logo, known by its size.
 - A picture that answers 404 also shows as `Camera is offline`.
 - `fitName()` keeps the direction when a name is cut in the list: `Fayette S..., N`.
 - Traffic, weather, pass reports and alerts are WSDOT's. `conditionsFor()` ignores

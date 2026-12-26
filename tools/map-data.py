@@ -2,7 +2,7 @@
 """Rebuilds the state maps in src/map: highways (WSDOT, Caltrans, or the Census for the
 other states), large lakes and the shoreline (Census), and the border including the sea.
 
-Run: python3 tools/map-data.py [washington] [california] [iowa] [illinois] [kentucky]
+Run: python3 tools/map-data.py [washington] [california] [iowa] [illinois] [kentucky] [new-mexico]
 The Census roads need ogr2ogr (GDAL).
 Coordinates are whole ten-thousandths of a degree; each line starts at a point
 and continues with differences.
@@ -167,7 +167,7 @@ def census(name, code, fips, box, keep=()):
         features = json.loads(out.read_text())['features']
     pieces = {}
     for f in features:
-        found = re.match(r'(?:[NSEW] )?(I-|US Hwy|State (?:Hwy|Rte)) ?(\d+)( Alt)?(?: [NSEW])?$', f['properties']['FULLNAME'] or '')
+        found = re.match(r'(?:[NSEW] )?(I-|US Hwy|State (?:Hwy|Rte|Rd)) ?(\d+)( Alt)?(?: [NSEW])?$', f['properties']['FULLNAME'] or '')
         if found:
             kind = {'I': 'I-', 'U': 'US '}.get(found[1][0], f'{code} ')
             geometry = f['geometry']
@@ -206,6 +206,7 @@ BUILDERS = {
     'iowa': lambda: census('iowa', 'IA', '19', '-96.7,40.3,-90.1,43.6'),
     'illinois': lambda: census('illinois', 'IL', '17', '-91.6,36.9,-87.0,42.6'),
     'kentucky': lambda: census('kentucky', 'KY', '21', '-89.6,36.4,-81.9,39.2', {'KY 841', 'KY 446', 'KY 461', 'KY 911', 'KY 22'}),
+    'new-mexico': lambda: census('new-mexico', 'NM', '35', '-109.1,31.3,-103.0,37.0', {'NM 45', 'NM 423', 'NM 448', 'NM 528', 'NM 500'}),
 }
 for state in sys.argv[1:] or BUILDERS:
     BUILDERS[state]()

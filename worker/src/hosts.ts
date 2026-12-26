@@ -6,6 +6,8 @@ export const ALLOWED_HOSTS: ReadonlySet<string> = new Set([
   'cctv.travelmidwest.com',
   'www.lakecountypassage.com',
   'www.trimarc.org',
+  'servicev5.nmroads.com',
+  'ss.nmroads.com',
   'wsdot.wa.gov',
   'www.wsdot.wa.gov',
   'images.wsdot.wa.gov',

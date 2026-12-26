@@ -13,6 +13,7 @@ const CORS_HEADERS = {
 }
 
 const CALTRANS_LIST = /^https:\/\/cwwp2\.dot\.ca\.gov\/data\/d\d+\/cctv\/\w+\.csv$/
+const NEW_MEXICO_LIST = 'https://servicev5.nmroads.com/RealMapWAR/GetCameraInfo'
 const LIST_CACHE = { cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 3600, '300-599': 0 } } } as RequestInit
 
 function reply(body: string | null, status: number): Response {
@@ -37,7 +38,7 @@ export default {
       // Camera lists are large and rarely change. Cloudflare compresses Caltrans'
       // only when they are marked as text.
       const list = CALTRANS_LIST.test(raw)
-      const upstream = await fetchAllowed(raw, list || isLayer(raw) ? LIST_CACHE : {})
+      const upstream = await fetchAllowed(raw, list || isLayer(raw) || raw === NEW_MEXICO_LIST ? LIST_CACHE : {})
       const response = new Response(upstream.body, upstream)
       if (list && upstream.ok) response.headers.set('Content-Type', 'text/plain; charset=utf-8')
       response.headers.delete('Set-Cookie')
