@@ -48,7 +48,8 @@ export class Store {
   state: StateID = 'WA'
   roads: Road[] = [] // of that state
   favoriteIDs: number[] = [] // of every state
-  accessCode = '' // WSDOT's
+  accessCode = '' // the user's own for WSDOT, for when Road View's does not work
+  private sharedCodeFailed = false
   theme: Theme = 'dark'
   options: GlassesOptions = DEFAULT_OPTIONS // replaced, never changed in place
   look: PictureLook = DEFAULT_LOOK // replaced, never changed in place
@@ -106,9 +107,9 @@ export class Store {
     this.changed()
   }
 
-  // Whether cameras can be loaded, or an access code is missing.
+  // Whether cameras can be loaded, or the user has to add an access code.
   get canLoad(): boolean {
-    return !STATES[this.state].needsCode || !!this.accessCode
+    return !STATES[this.state].needsCode || !this.sharedCodeFailed || !!this.accessCode
   }
 
   // Shows another state's cameras. Favorites of the others are kept.
@@ -124,13 +125,13 @@ export class Store {
   // Fetches the camera list. A failed refresh keeps the list already loaded.
   async load(code = this.accessCode): Promise<void> {
     const { state } = this
-    if (STATES[state].needsCode && !code) return
     const id = ++this.loadID
     this.status = { kind: 'loading' }
     this.changed()
     try {
-      const roads = await fetchRoads(state, code)
+      const roads = await fetchRoads(state, code, !!code && code !== this.accessCode)
       if (id !== this.loadID) return
+      this.sharedCodeFailed = false
       if (code !== this.accessCode) {
         this.accessCode = code
         this.save('accessCode', code)
@@ -139,6 +140,7 @@ export class Store {
       this.refreshConditions()
     } catch (err) {
       if (id !== this.loadID) return
+      if (err instanceof AccessCodeError && !err.own) this.sharedCodeFailed = true
       // Keep a new code when the network failed; drop it when WSDOT refused it.
       if (code !== this.accessCode && !(err instanceof AccessCodeError)) {
         this.accessCode = code
@@ -154,7 +156,7 @@ export class Store {
   // looking. It is reused for two minutes unless a refresh is forced.
   refreshConditions(force = false): void {
     const { accessCode: code, state } = this
-    if (state !== 'WA' || !code || (!force && Date.now() - this.conditionsAt < CONDITIONS_TTL_MS)) return
+    if (state !== 'WA' || (!force && Date.now() - this.conditionsAt < CONDITIONS_TTL_MS)) return
     this.conditionsAt = Date.now()
     void fetchConditions(code, this.conditionData).then((data) => {
       if (code === this.accessCode && state === this.state) this.setConditions(data)
@@ -173,7 +175,9 @@ export class Store {
   clearAccessCode(): void {
     this.accessCode = ''
     this.save('accessCode', '')
+    this.sharedCodeFailed = false // try again
     this.clearCameras()
+    void this.load()
   }
 
   private clearCameras(): void {

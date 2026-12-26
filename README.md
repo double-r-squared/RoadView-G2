@@ -26,8 +26,8 @@ It runs inside the Even Realities app: the phone manages your cameras, and the
 ## What it does
 
 - **Live cameras.** Every active camera the state lists, grouped by road. Choose
-  Washington, California, Illinois, Iowa, Kentucky or New Mexico in Settings. Only
-  Washington needs a free access code.
+  Washington, California, Illinois, Iowa, Kentucky or New Mexico in Settings. No
+  access code needed.
 - **Conditions beside the picture** (Washington)**.** Temperature, traffic in each direction,
   sky, wind, mountain pass reports and alerts, when WSDOT has them near the
   camera.
@@ -105,11 +105,12 @@ and **Favorites**.
   the arrows; long roads can be dragged. The glasses icon opens the camera there,
   and is yellow while the glasses show it.
 - **Favorites and search:** the live picture with traffic, weather and alerts.
-- **Settings:** your state, the WSDOT access code for Washington (with a copy button), the glasses connection
+- **Settings:** your state, the glasses connection
   and battery, how things look on the glasses, your location on the map, and a
   debug log.
 
-Your access code, favorites and settings are saved on your phone.
+Favorites and settings are saved on your phone. If Road View's own WSDOT access code
+ever stops working, Settings asks for a free one of yours.
 
 ## Quick start
 
@@ -121,9 +122,9 @@ npm run dev        # terminal 1: http://localhost:5173
 npm run sim:demo   # terminal 2: glasses simulator with sample data
 ```
 
-For live data, get a free access code at
-[wsdot.wa.gov/traffic/api](https://wsdot.wa.gov/traffic/api/), run
-`npm run sim`, and add the code in **Settings**. Voice search in development
+For live data, run `npm run sim`. Washington then needs a free access code from
+[wsdot.wa.gov/traffic/api](https://wsdot.wa.gov/traffic/api/): add it in **Settings**, or
+set `WSDOT_CODE` before `npm run dev`. Voice search in development
 also needs `python3` with `faster-whisper`.
 
 ## Checks and builds

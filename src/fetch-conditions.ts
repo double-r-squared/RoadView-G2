@@ -4,11 +4,11 @@ import { log } from './debug'
 import { errorText } from './types'
 
 // Each source loads on its own. One that fails keeps what it had before.
-export async function fetchConditions(accessCode: string, before: ConditionData | null): Promise<ConditionData> {
+export async function fetchConditions(ownCode: string, before: ConditionData | null): Promise<ConditionData> {
   const data: ConditionData = { flow: [], alerts: [], weather: [], passes: [], ...before }
   await Promise.all((Object.keys(CONDITION_URLS) as (keyof ConditionData)[]).map(async (key) => {
     try {
-      data[key] = (await getJSON(CONDITION_URLS[key], accessCode)) as never
+      data[key] = (await getJSON(CONDITION_URLS[key], ownCode)) as never
     } catch (err) {
       log(`[conditions] ${key}: ${errorText(err)}`)
     }

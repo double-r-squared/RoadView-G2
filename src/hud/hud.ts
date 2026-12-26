@@ -384,9 +384,9 @@ export class Hud {
     const folder = this.folders()[this.folderIndex]
     if (!folder) {
       if (status.kind === 'loading') return 'Road View\nLoading cameras...'
+      if (!canLoad) return 'Road View\n\nAdd your WSDOT access code\nin the phone app, or click\nto try again'
       if (status.kind === 'error') return `Road View\n${status.message}\n\nClick to retry`
-      if (canLoad) return 'Road View\nNo cameras loaded\n\nClick to load'
-      return 'Road View\n\nAdd your WSDOT access code\nin the phone app to begin,\nor choose another state'
+      return 'Road View\nNo cameras loaded\n\nClick to load'
     }
     const { name, cameras } = folder
     if (!cameras.length) return `${name}\nNone yet\n\nAdd cameras in the phone app`

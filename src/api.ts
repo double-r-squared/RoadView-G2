@@ -1,5 +1,6 @@
 import { LAYERS, layerCameras } from './arcgis'
 import { CALTRANS_URLS, caltransCameras, fillMileposts, isOfflineCard } from './caltrans'
+import { CAMERAS_URL } from './conditions'
 import { log } from './debug'
 import { makeCanvas } from './hud/images'
 import { NEW_MEXICO_URL, newMexicoCameras, type NewMexicoCamera } from './new-mexico'
@@ -11,9 +12,6 @@ import { errorText, groupByRoad, type CameraEntry, type Road } from './types'
 const PROXY = import.meta.env.DEV
   ? '/proxy?url='
   : 'https://roadview-proxy.roadview.workers.dev/proxy?url='
-
-const CAMERAS_URL =
-  'https://wsdot.wa.gov/Traffic/api/HighwayCameras/HighwayCamerasREST.svc/GetCamerasAsJson'
 
 const REQUEST_TIMEOUT_MS = 20_000
 
@@ -36,8 +34,8 @@ async function get(url: string): Promise<Response> {
 // ─── Camera list ─────────────────────────────────────────────────────────────
 
 export class AccessCodeError extends Error {
-  constructor() {
-    super('WSDOT did not accept this access code')
+  constructor(readonly own: boolean) { // the user's code was refused, or Road View's
+    super(own ? 'WSDOT did not accept this access code' : 'WSDOT needs your own access code')
   }
 }
 
@@ -66,9 +64,14 @@ export function wsdotCameras(raw: WSDOTCamera[]): CameraEntry[] {
   }]))
 }
 
-export async function getJSON(url: string, accessCode: string): Promise<unknown[]> {
-  const res = await get(`${url}?AccessCode=${encodeURIComponent(accessCode)}`)
-  if (res.status === 400 || res.status === 401) throw new AccessCodeError()
+// Road View's own code first, which the proxy adds. The user's code is only sent when
+// that one is refused, or to check a code they just typed.
+export async function getJSON(url: string, ownCode: string, check = false): Promise<unknown[]> {
+  const refused = (r: Response) => r.status === 400 || r.status === 401
+  const own = () => get(`${url}?AccessCode=${encodeURIComponent(ownCode)}`)
+  let res = await (check ? own() : get(url))
+  if (!check && ownCode && refused(res)) res = await own()
+  if (refused(res)) throw new AccessCodeError(!!ownCode)
   if (!res.ok) throw new Error(`WSDOT returned ${res.status}`)
   const raw: unknown = await res.json().catch(() => null)
   if (!Array.isArray(raw)) throw new Error('Unexpected response from WSDOT')
@@ -109,10 +112,10 @@ async function fetchNewMexico(): Promise<CameraEntry[]> {
   return newMexicoCameras(cameraInfo)
 }
 
-export async function fetchRoads(state: StateID, accessCode: string): Promise<Road[]> {
+export async function fetchRoads(state: StateID, ownCode: string, checkCode = false): Promise<Road[]> {
   log(`[api] Fetching camera list (${state})`)
   const cameras = state === 'CA' ? await fetchCaltrans()
-    : state === 'WA' ? wsdotCameras((await getJSON(CAMERAS_URL, accessCode)) as WSDOTCamera[])
+    : state === 'WA' ? wsdotCameras((await getJSON(CAMERAS_URL, ownCode, checkCode)) as WSDOTCamera[])
     : state === 'NM' ? await fetchNewMexico()
     : await fetchLayer(state)
   const roads = groupByRoad(cameras)

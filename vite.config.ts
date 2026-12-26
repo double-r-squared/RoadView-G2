@@ -14,6 +14,7 @@ function devProxy(): Plugin {
         const query = new URL(req.url ?? '/', 'http://dev').search
         const upstream = await proxyWorker.fetch(
           new Request(`http://dev/proxy${query}`, { method: req.method }),
+          { WSDOT_CODE: process.env.WSDOT_CODE },
         )
         res.statusCode = upstream.status
         const type = upstream.headers.get('Content-Type')

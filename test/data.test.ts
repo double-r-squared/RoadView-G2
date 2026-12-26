@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { wsdotCameras } from '../src/api'
+import { CAMERAS_URL, CONDITION_URLS } from '../src/conditions'
 import { groupByRoad } from '../src/types'
 import { cameraID, cameraName, caltransCameras, fillMileposts, isOfflineCard } from '../src/caltrans'
 import { Store } from '../src/store'
@@ -110,16 +111,54 @@ describe('store', () => {
     expect(next.favoriteIDs).toHaveLength(2)
   })
 
-  it('needs a code only in Washington', async () => {
+  it('uses its own WSDOT code first and asks for the user\'s when that is refused', async () => {
+    const storage = memory()
+    const urls: string[] = []
+    let ours = true
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const target = decodeURIComponent(url).split('url=')[1]
+      urls.push(target)
+      const accepted = target.includes('AccessCode=') ? target.endsWith('=mine') : ours
+      return accepted ? Response.json(target.includes('GetCameras') ? [cam(1, 'I-5')] : []) : new Response('', { status: 401 })
+    }))
+    const store = new Store()
+    await store.restore(storage)
+    await store.load()
+    expect(store.roads).toHaveLength(1)
+    await vi.waitFor(() => expect(store.conditionData).not.toBeNull())
+    expect(urls).toHaveLength(5)
+    expect(urls.some((url) => url.includes('AccessCode'))).toBe(false)
+
+    ours = false
+    await store.load()
+    expect(store.canLoad).toBe(false)
+    expect(store.roads).toHaveLength(1)
+    expect(store.status).toEqual({ kind: 'error', message: 'WSDOT needs your own access code' })
+    await store.load('wrong')
+    expect(store.canLoad).toBe(false)
+    expect(storage.values.accessCode).toBeUndefined()
+    urls.length = 0
+    await store.load('mine')
+    expect(urls[0]).toBe(`${CAMERAS_URL}?AccessCode=mine`)
+    expect(store.canLoad).toBe(true)
+    expect(storage.values.accessCode).toBe('mine')
+    urls.length = 0
+    await store.load()
+    expect(urls.slice(0, 2)).toEqual([CAMERAS_URL, `${CAMERAS_URL}?AccessCode=mine`])
+
+    ours = true
+    store.clearAccessCode()
+    await vi.waitFor(() => expect(store.status.kind).toBe('ready'))
+    expect(store.canLoad).toBe(true)
+  })
+
+  it('does not ask for a code when WSDOT is down', async () => {
     const store = new Store()
     await store.restore(memory())
-    expect(store.canLoad).toBe(false)
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })))
-    store.setState('CA')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 502 })))
+    await store.load()
     expect(store.canLoad).toBe(true)
-    await vi.waitFor(() => expect(store.status).toEqual({ kind: 'error', message: 'Caltrans returned 500' }))
-    store.setState('WA')
-    expect(store.status.kind).toBe('idle')
+    expect(store.status).toEqual({ kind: 'error', message: 'WSDOT returned 502' })
   })
 
   it('survives damaged saved favorites', async () => {
@@ -171,6 +210,31 @@ describe('store', () => {
 
 describe('proxy', () => {
   const proxy = (url: string) => worker.fetch(new Request(`https://proxy/proxy?url=${encodeURIComponent(url)}`))
+
+  it('adds its own code to WSDOT\'s lists and keeps it to itself', async () => {
+    const ask = (url: string, env = { WSDOT_CODE: 'secret' } as { WSDOT_CODE?: string }) =>
+      worker.fetch(new Request(`https://proxy/proxy?url=${encodeURIComponent(url)}`), env)
+    let status = 200
+    const upstream = vi.fn(async (url: string, _init?: unknown) => new Response(`[] ${url}`, { status, headers: { 'X-Url': url } }))
+    vi.stubGlobal('fetch', upstream)
+    for (const url of [CAMERAS_URL, ...Object.values(CONDITION_URLS)]) {
+      expect((await ask(url)).status).toBe(200)
+      expect(upstream.mock.lastCall![0]).toBe(`${url}?AccessCode=secret`)
+      expect(upstream.mock.lastCall![1]).toMatchObject({ cf: { cacheEverything: true, cacheTtlByStatus: { '300-599': 0 } } })
+    }
+    // Any other address, and the user's own code, go through as they are.
+    for (const url of [`${CAMERAS_URL}?AccessCode=mine`, `${CAMERAS_URL}?x=1`]) {
+      await ask(url)
+      expect(upstream.mock.lastCall![0]).toBe(url)
+    }
+    for (const [from, to] of [[401, 401], [429, 401], [503, 502]]) {
+      status = from
+      const response = await ask(CAMERAS_URL)
+      expect(response.status).toBe(to)
+      expect(await response.text() + JSON.stringify([...response.headers])).not.toContain('secret')
+    }
+    expect((await ask(CAMERAS_URL, {})).status).toBe(401)
+  })
 
   it('accepts only known hosts', () => {
     expect(parseAllowedTarget('https://www.seattle.gov/a.jpg')).not.toBeNull()

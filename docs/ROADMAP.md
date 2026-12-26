@@ -48,6 +48,10 @@ Checked December 26, 2026:
 | Nebraska | 841 | open layer, but over half of the pictures are missing |
 | Maryland, Delaware, Missouri, Arkansas | - | video only, no still pictures |
 
-- 511 keys belong in the Worker, which must cache the list to stay under the limit.
+- Keys belong in the Worker, one for everybody, and it must cache the list to stay under
+  the limit (as `WSDOT_LISTS` in `worker/src/index.ts`). Limits per key: 511 sites 10 calls a
+  minute; Ohio "for example" 25 a second, and its terms allow one key for many users;
+  Oregon and WSDOT publish no number. Cloudflare's free plan allows 100,000 requests a
+  day, pictures included, so that runs out first.
 - Only Washington has traffic, weather and alerts. Caltrans publishes lane closures,
   chain controls and road weather as separate files.

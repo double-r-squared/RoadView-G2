@@ -331,6 +331,10 @@ Every frame has the same 27 cells and stays within the 540 px footer width.
 - `src/states.ts` lists the states: name, agency, whether an access code is needed,
   and search examples. **Settings → Cameras → State** switches (`Store.setState()`);
   only one state is loaded at a time. In development `?state=CA` starts in it.
+- Washington's lists need a WSDOT access code. The proxy adds Road View's own (the Worker
+  secret `WSDOT_CODE`) and shares one copy of each list: an hour for cameras, 3 minutes
+  for traffic, weather, passes and alerts. When WSDOT refuses that code the proxy answers
+  401, and the app uses the user's own code or asks for one (`Store.canLoad`, `getJSON()`).
 - Favorites of every state are kept in one list, and only those of the loaded state
   show. In a state without favorites, the widget keeps the cameras it had.
 - California (`src/caltrans.ts`): 12 CSV files, one per Caltrans district, about 5.6 MB

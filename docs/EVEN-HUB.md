@@ -80,7 +80,7 @@ Road View storage (`src/store.ts`): uses bridge storage when a bridge exists,
 browser `localStorage` with a `roadview.` key prefix when there is no bridge,
 and in-memory storage in dev `?demo=1`.
 
-- `accessCode`: saved WSDOT access code. A code WSDOT rejects is not saved; a
+- `accessCode`: the user's own WSDOT access code, used when Road View's is refused. A code WSDOT rejects is not saved; a
   network failure keeps the attempted code.
 - `favorites`: JSON array of favorite `cameraID` numbers, in display order.
   Damaged data is ignored and non-integer/duplicate IDs are dropped.

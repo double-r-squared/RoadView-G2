@@ -4,7 +4,7 @@ export type StateID = 'WA' | 'CA' | 'IL' | 'IA' | 'KY' | 'NM'
 export interface State {
   name: string
   agency: string // who runs the cameras
-  needsCode: boolean // cameras need an access code
+  needsCode: boolean // its lists need an access code: Road View's, or else the user's
   example: { road: string; place: string } // what to search for
 }
 

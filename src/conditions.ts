@@ -69,6 +69,8 @@ export interface Conditions {
 }
 
 const API = 'https://wsdot.wa.gov/Traffic/api'
+export const CAMERAS_URL = `${API}/HighwayCameras/HighwayCamerasREST.svc/GetCamerasAsJson`
+
 export const CONDITION_URLS: Record<keyof ConditionData, string> = {
   flow: `${API}/TrafficFlow/TrafficFlowREST.svc/GetTrafficFlowsAsJson`,
   alerts: `${API}/HighwayAlerts/HighwayAlertsREST.svc/GetAlertsAsJson`,

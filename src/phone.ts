@@ -206,17 +206,21 @@ export class PhoneUI {
           icon(refreshIcon), loading ? 'Loading cameras...' : store.roads.length ? 'Refresh cameras' : 'Load cameras')
       : button('button yellow wide', () => this.go({ name: 'settings' }), 'Add access code')
     primary.disabled = loading
+    // Road View's own code may work again later.
+    const retry = !store.canLoad && button('button muted wide', () => void store.load(), loading ? 'Loading cameras...' : 'Try again')
+    if (retry) retry.disabled = loading
 
     if (store.query.trim() && store.roads.length) return this.searchResults()
     return [
       primary,
+      retry,
       store.status.kind === 'error' && el('p', 'notice error', store.status.message),
       store.roads.length > 0 && el('section', 'card list',
         this.folderRow('Favorites', store.favorites.length ? plural(store.favorites.length, 'camera') : 'None yet', { name: 'favorites' })),
       store.roads.length > 0 && this.scrolling(el('section', 'card list', ...store.roads.map((r) => this.roadRow(r)))),
       !store.roads.length && !loading && this.empty('No cameras yet', store.canLoad
         ? `Load the camera list to browse live ${agency} cameras.`
-        : 'Washington needs a free WSDOT access code. You can choose another state in Settings.'),
+        : 'Road View cannot reach WSDOT with its own access code. Add a free one of yours, try again later, or choose another state in Settings.'),
     ]
   }
 
@@ -517,7 +521,7 @@ export class PhoneUI {
       return el('section', 'card',
         this.cardTitle('Cameras', dot),
         this.statePicker(),
-        needsCode && el('div', 'field', el('span', 'dim', 'WSDOT code'), this.codeValue(accessCode),
+        needsCode && accessCode && el('div', 'field', el('span', 'dim', 'Your code'), this.codeValue(accessCode),
           iconButton(copyIcon, 'Copy access code', () => void this.copyCode()),
           iconButton(closeIcon, 'Remove access code', () => {
             this.codeState = 'hidden'
@@ -527,6 +531,7 @@ export class PhoneUI {
           el('span', 'value', status.kind === 'loading' ? 'Loading...' : count ? `${count} on ${plural(store.roads.length, 'road')}` : 'Not loaded'),
           iconButton(refreshIcon, 'Refresh cameras', () => void store.load())),
         error,
+        needsCode && accessCode && el('p', 'dim', 'Used only when Road View\'s own code does not work.'),
         !needsCode && el('p', 'dim', `Pictures from ${STATES[store.state].agency}. Traffic, weather and alerts are for Washington.`))
     }
 
@@ -550,7 +555,7 @@ export class PhoneUI {
     link.target = '_blank'
     link.rel = 'noreferrer'
     return el('section', 'card', this.cardTitle('Cameras', dot), this.statePicker(), form, error,
-      el('p', 'dim', 'Washington needs a WSDOT access code, stored on this phone. ', link))
+      el('p', 'dim', 'Road View\'s own WSDOT code is not working right now. Add a free one of yours, stored on this phone. ', link))
   }
 
   private glassesCard(): HTMLElement {

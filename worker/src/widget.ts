@@ -7,7 +7,7 @@ import type { ConvertPicture } from './picture'
 import { fetchAllowed } from './upstream'
 
 export interface WidgetEnv {
-  WSDOT_CODE?: string // secret; without it the widget has pictures but no conditions
+  WSDOT_CODE?: string // secret; without it the widget has no conditions and the app asks for a code
   convert?: ConvertPicture // set by main.ts
 }
 
@@ -37,7 +37,7 @@ const ONLY_LINES = 8
 const MAX_BYTES = 512 // per text
 const MAX_PICTURE_BYTES = 1_000_000
 const TIMEOUT_MS = 8_000 // the Even app gives up after 15 seconds
-const FEED_TTL_S = 180
+export const FEED_TTL_S = 180
 const PICTURE_TTL_S = 60
 
 const EMPTY = 'Add favorites in Road View'

@@ -49,6 +49,6 @@ views), `manifest.json` (request, bindings and sample content) and `icon.png`.
 ## Deploying the Worker
 
 From `worker/`: `npx wrangler login`, `npx wrangler secret put WSDOT_CODE` (the
-WSDOT access code used for everyone's widget) and `npx wrangler deploy`. Without
+WSDOT access code used for everyone's app and widget) and `npx wrangler deploy`. Without
 the secret the widget shows pictures and names only. Deploy before releasing an
 app version that needs a new field.
