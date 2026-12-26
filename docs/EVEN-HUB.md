@@ -295,8 +295,8 @@ Attach `menuObject: MenuContainerProperty` to `createStartUpPageContainer` or
 - Selecting an item emits `event.menuItemClickEvent` with `itemID`.
 - On `rebuildPageContainer`, passing `menuObject` replaces the menu. Omitting
   `menuObject` clears the custom menu and restores default registration.
-- Road View passes `menuObject` on every page with four items: id `4` `Search`,
-  id `1` `Refresh`, id `2` `Roads`, and id `3` `Favorites`
+- Road View passes `menuObject` on every page with three items: id `4` `Search`,
+  id `1` `Refresh`, and id `3` `Favorites`
   (`src/hud/hud.ts`).
 
 ## Manifest and packaging
@@ -304,10 +304,10 @@ Attach `menuObject: MenuContainerProperty` to `createStartUpPageContainer` or
 - Road View's `app.json` declares `package_id: "com.natealmanza.roadview"`,
   `edition: "202601"`, `name: "Road View"`, `version: "1.7.0"`,
   `min_app_version: "2.2.10"`, `min_sdk_version: "0.0.16"`,
-  `entrypoint: "index.html"`, `supported_languages: ["en"]`, and two
+  `entrypoint: "index.html"`, `supported_languages: ["en"]`, and three
   permissions: `location`, used only when the user turns it on, and `network`, with whitelist entries for the camera proxy
-  (`https://roadview-proxy.roadview.workers.dev` and `/*`). Voice search will add
-  its Worker and `g2-microphone`; see `ROADMAP.md`.
+  (`https://roadview-proxy.roadview.workers.dev` and `/*`) and the speech Worker
+  (`https://roadview-voice.roadview.workers.dev` and `/*`), and `g2-microphone`.
 - All external camera and API requests go through the proxy. Allowed upstream
   hosts live in `worker/src/hosts.ts` (`ALLOWED_HOSTS`): `wsdot.wa.gov`,
   `www.wsdot.wa.gov`, `images.wsdot.wa.gov`, `cam.pangbornairport.com`,
@@ -327,8 +327,7 @@ Attach `menuObject: MenuContainerProperty` to `createStartUpPageContainer` or
   `tools/transcribe.py` locally (needs `python3` with `faster-whisper`,
   `base.en`, CPU). Release builds post to the separate `worker/voice` Worker
   (`https://roadview-voice.roadview.workers.dev/transcribe`, Workers AI
-  `@cf/openai/whisper-large-v3-turbo`), which is not deployed yet, so voice
-  search does not work in a release build today. Dev `?say=<text>` with a
+  `@cf/openai/whisper-large-v3-turbo`). Dev `?say=<text>` with a
   bridge returns canned speech after 2.5 s without recording or network.
 - `npm run dev` starts Vite on `0.0.0.0:5173` with `strictPort: true`; `npm run
   qr` builds a QR URL from the machine's Tailscale IPv4 address.

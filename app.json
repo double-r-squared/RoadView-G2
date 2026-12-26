@@ -2,22 +2,28 @@
   "package_id": "com.natealmanza.roadview",
   "edition": "202601",
   "name": "Road View",
-  "version": "1.23.0",
+  "version": "1.24.0",
   "min_app_version": "2.2.10",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
     {
       "name": "network",
-      "desc": "Loads the WSDOT camera list, live camera images, traffic, weather and alerts through the Road View proxy.",
+      "desc": "Loads the WSDOT camera list, live camera images, traffic, weather and alerts through the Road View proxy, and turns voice searches into text.",
       "whitelist": [
         "https://roadview-proxy.roadview.workers.dev",
-        "https://roadview-proxy.roadview.workers.dev/*"
+        "https://roadview-proxy.roadview.workers.dev/*",
+        "https://roadview-voice.roadview.workers.dev",
+        "https://roadview-voice.roadview.workers.dev/*"
       ]
     },
     {
       "name": "location",
       "desc": "Shows where you are on the road map, only if you turn it on in Settings. Your location stays on your phone."
+    },
+    {
+      "name": "g2-microphone",
+      "desc": "Listens only while you search by voice on the glasses. Recordings are turned into text and not saved."
     }
   ],
   "supported_languages": [

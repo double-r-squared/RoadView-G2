@@ -28,6 +28,10 @@ describe('search', () => {
     expect(find('ummit')).toEqual([])
     expect(find(' - ')).toEqual([])
   })
+  it('puts the road that was named before cameras that only mention it', () => {
+    const all = [road('I-405', 'I-405 at MP 14.8: SR 520 Interchange'), road('SR 520', 'SR 520 at MP 4: Evergreen Point')]
+    expect(searchCameras(all, 'SR 520').map((c) => c.road)).toEqual(['SR 520', 'I-405'])
+  })
   it('understands spoken requests', () => {
     const all = [...roads, road('SR 520', 'SR 520 at MP 4: Evergreen Point'), road('I-405', 'I-405 at MP 13: NE 8th St')]
     const top = (heard: string) => searchCameras(all, spokenQuery(all, heard))[0]?.road

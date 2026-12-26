@@ -25,14 +25,16 @@ function cameraWords(camera: CameraEntry): string[] {
 const matches = (query: string[], target: string[]) => query.every((q) => target.some((w) => w.startsWith(q)))
 
 // Every query word must start a word of the camera's road or title. Whole-word
-// matches come first, so "US 2" lists US 2 before US 20.
+// matches come first, so "US 2" lists US 2 before US 20, then cameras on the
+// road that was named before those that only look at it from another one.
 export function searchCameras(roads: Road[], query: string): CameraEntry[] {
   const wanted = words(query)
   if (!wanted.length) return []
+  const count = (target: string[]) => wanted.filter((q) => target.includes(q)).length
   return roads.flatMap((r) => r.cameras).flatMap((camera) => {
     const target = cameraWords(camera)
-    return matches(wanted, target) ? [{ camera, exact: wanted.filter((q) => target.includes(q)).length }] : []
-  }).sort((a, b) => b.exact - a.exact).map((m) => m.camera)
+    return matches(wanted, target) ? [{ camera, exact: count(target), road: count(words(camera.road)) }] : []
+  }).sort((a, b) => b.exact - a.exact || b.road - a.road).map((m) => m.camera)
 }
 
 export function searchRoads(roads: Road[], query: string): Road[] {

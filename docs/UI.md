@@ -247,7 +247,8 @@ Every frame has the same 27 cells and stays within the 540 px footer width.
   road tokens, and the words of `shortTitle(title)`; mileposts are never in the
   target, so a number query cannot match a milepost.
 - `searchCameras()` requires every query word to prefix-match some target
-  word; exact whole-word matches are counted and sort first (stable otherwise).
+  word; exact whole-word matches are counted and sort first, then cameras whose own
+  road was named (stable otherwise).
   `searchRoads()` applies the same rule to road names only.
 - `spokenQuery()` lowercases, strips punctuation, normalizes `eye` -> `I`,
   `u s` -> `US`, `s r` -> `SR`, removes filler words, and converts spoken
@@ -284,9 +285,8 @@ Every frame has the same 27 cells and stays within the 540 px footer width.
   SR 520, Snoqualmie Pass, and Stevens Pass.
 - **Release**: `src/speech.ts` points at the separate `worker/voice` Worker
   (Workers AI `@cf/openai/whisper-large-v3-turbo`, rate limit 10 per 60 s per
-  IP, max 10 s WAV). It is **not deployed yet**, so voice search is turned off in
-  release builds: `Hud` gets no `Voice`, which removes the Search menu item and
-  the hold gesture. `ROADMAP.md` lists what to change to turn it on.
+  IP, max 10 s WAV). Deploy it with `npx wrangler deploy` in `worker/voice`. A 6 s
+  search uses about 5 of the 10,000 free Workers AI units a day.
 - **Dev canned speech**: in dev with a bridge (simulator or Even app),
   `?say=<text>` (for example `?say=I-90`) replaces the microphone with
   `cannedVoice(text)`, which resolves that text after 2.5 s without recording

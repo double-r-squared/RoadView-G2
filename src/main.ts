@@ -88,9 +88,7 @@ async function boot(): Promise<void> {
   if (bridge) {
     const connected = bridge
     const say = import.meta.env.DEV ? new URLSearchParams(location.search).get('say') : null
-    // Off in release builds until the speech Worker (worker/voice) is deployed.
-    // Turning it on also needs the permission and address in docs/ROADMAP.md.
-    const voice = !import.meta.env.DEV ? null : say === null ? new GlassesVoice(connected) : cannedVoice(say)
+    const voice = say === null ? new GlassesVoice(connected) : cannedVoice(say)
     hud = new Hud(new Display(connected), store, voice, () => {
       // Mode 1 asks the user to confirm before closing.
       connected.shutDownPageContainer(1).catch((err) => log(`[boot] Exit: ${errorText(err)}`))

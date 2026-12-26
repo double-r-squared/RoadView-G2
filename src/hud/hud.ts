@@ -440,7 +440,7 @@ export class Hud {
 
   private failSearch(screen: SearchScreen, message: string): void {
     if (this.screen !== screen) return
-    log(`[hud] Search: ${message}`)
+    log(`[hud] Search: ${message.replace(/".*"/, '(what was heard)')}`)
     this.stopListening()
     screen.phase = 'failed'
     screen.content = message

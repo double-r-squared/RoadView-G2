@@ -43,8 +43,8 @@ It runs inside the Even Realities app: the phone manages your cameras, and the
   phone, or hold on an open camera on the glasses), with traffic,
   temperature and alerts, without opening the app. Expand it to read the
   alerts. It updates every 10 minutes while the Even app is running (2.5.0 or newer).
-- **Search.** Find a road or a place from the phone. Voice search on the glasses
-  works in development and is off in released builds for now.
+- **Search.** Type a road or a place on the phone, or say it on the glasses: choose
+  Search in the menu, or hold while you talk. The matching cameras open as a list.
 - **Your look.** Light, dark or system theme on the phone. For the glasses:
   switches for the carousel, camera names, group icons and nearby roads, contrast, brightness and sharpness
   with a live preview, and the size of the pictures.
@@ -93,8 +93,8 @@ Scroll to move, tap to go deeper, double-tap to go back.
 | **Open camera** | A 384 × 240 picture with all conditions as text; ★ at the top right marks a favorite | Saves it to Favorites, or removes it |
 
 When the expanded text is longer than the screen, scrolling moves through it
-first and then on to the next camera. The menu has **Refresh** and
-**Favorites**.
+first and then on to the next camera. The menu has **Search**, **Refresh**
+and **Favorites**.
 
 ## On the phone
 
