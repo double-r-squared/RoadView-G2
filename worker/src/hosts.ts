@@ -1,6 +1,7 @@
-// Hosts that serve WSDOT camera data and images. Used by the Cloudflare Worker
+// Hosts that serve camera data and images of WSDOT and Caltrans. Used by the Cloudflare Worker
 // and by the Vite dev proxy, so both environments accept the same cameras.
 export const ALLOWED_HOSTS: ReadonlySet<string> = new Set([
+  'cwwp2.dot.ca.gov',
   'wsdot.wa.gov',
   'www.wsdot.wa.gov',
   'images.wsdot.wa.gov',

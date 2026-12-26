@@ -17,7 +17,7 @@ draws the answer.
    when a favorite changes. After an update, the app has to be opened once.
 2. The Even app sends that to `GET /widget?cameras=` on `roadview-proxy` every 10
    minutes while it is running and the widget is on the Dashboard.
-3. `worker/src/widget.ts` fetches both pictures and WSDOT's traffic,
+3. `worker/src/widget.ts` fetches both pictures and, for Washington cameras, WSDOT's traffic,
    weather, pass and alert lists, and returns finished text. It uses the matching
    rules of the app (`src/conditions.ts`).
 

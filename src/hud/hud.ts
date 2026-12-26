@@ -2,6 +2,7 @@ import { cachedSnapshot, fetchSnapshot, type Snapshot } from '../api'
 import { log } from '../debug'
 import { spokenQuery } from '../search'
 import type { Voice } from '../speech'
+import { STATES } from '../states'
 import type { Store } from '../store'
 import { errorText, type CameraEntry, type GlassesOptions, type PictureLook, type Road } from '../types'
 import type { Display, ImageBox, Page, TextBox } from './display'
@@ -379,13 +380,13 @@ export class Hud {
   }
 
   private folderPreview(): string {
-    const { status, accessCode } = this.store
+    const { status, canLoad } = this.store
     const folder = this.folders()[this.folderIndex]
     if (!folder) {
       if (status.kind === 'loading') return 'Road View\nLoading cameras...'
       if (status.kind === 'error') return `Road View\n${status.message}\n\nClick to retry`
-      if (accessCode) return 'Road View\nNo cameras loaded\n\nClick to load'
-      return 'Road View\n\nAdd your WSDOT access code\nin the phone app to begin'
+      if (canLoad) return 'Road View\nNo cameras loaded\n\nClick to load'
+      return 'Road View\n\nAdd your WSDOT access code\nin the phone app to begin,\nor choose another state'
     }
     const { name, cameras } = folder
     if (!cameras.length) return `${name}\nNone yet\n\nAdd cameras in the phone app`
@@ -449,10 +450,11 @@ export class Hud {
   }
 
   private showSearch(screen: SearchScreen): void {
+    const { road, place } = STATES[this.store.state].example
     const x = (W - PANEL_W) / 2
     this.show({
       text: [
-        { ...this.box('hint', x, 60, PANEL_W, 68, 'Say a road or a place,\nlike "I-90" or "Snoqualmie"'), color: 2 },
+        { ...this.box('hint', x, 60, PANEL_W, 68, `Say a road or a place,\nlike "${road}" or "${place}"`), color: 2 },
         { ...this.box('panel', x, 136, PANEL_W, 104, fit(screen.content, PANEL_W - 24)), border: true, radius: 12, padding: 10 },
         { ...this.box('footer', (W - RULE_W) / 2, 176, RULE_W, 56, this.searchFooter(screen)), padding: 0, color: 2 },
       ],

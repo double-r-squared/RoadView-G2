@@ -1,15 +1,31 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toDisplayGrey } from '../src/hud/images'
 import { LocationWatcher } from '../src/location'
-import { frame, inWashington, project, roadLines, snap, type Point } from '../src/map/geometry'
+import { frame, inState, project, roadLines, setMap, snap, type Point } from '../src/map/geometry'
 import { MAP, routeMap } from '../src/hud/route-map'
 import { DEFAULT_LOOK, type PictureLook } from '../src/types'
 
 describe('road map', () => {
+  afterEach(() => setMap('WA'))
+
   it('knows Washington, its water and its neighbors', () => {
-    const inside = (latitude: number, longitude: number) => inWashington(project(latitude, longitude))
+    const inside = (latitude: number, longitude: number) => inState(project(latitude, longitude))
     for (const [lat, lon] of [[47.61, -122.33], [47.66, -117.43], [45.63, -122.66], [47.6, -122.42]]) expect(inside(lat, lon)).toBe(true)
     for (const [lat, lon] of [[45.52, -122.68], [43.6, -116.2], [49.28, -123.12], [0, 0]]) expect(inside(lat, lon)).toBe(false)
+  })
+
+  it('has a map for California', () => {
+    setMap('CA')
+    const inside = (latitude: number, longitude: number) => inState(project(latitude, longitude))
+    for (const [lat, lon] of [[37.77, -122.42], [34.05, -118.24], [32.72, -117.16], [39.33, -120.18], [37.82, -122.35]]) expect(inside(lat, lon)).toBe(true)
+    for (const [lat, lon] of [[39.53, -119.81], [47.61, -122.33], [32.5, -117.0]]) expect(inside(lat, lon)).toBe(false)
+    // Near Donner Summit: I-80 passes within a third of a mile.
+    const [x, y] = project(39.339, -120.343)
+    const [sx, sy] = snap([x, y], roadLines('I-80'))
+    expect(Math.hypot(sx - x, sy - y)).toBeGreaterThan(0)
+    expect(Math.hypot(sx - x, sy - y)).toBeLessThan(0.5)
+    const { lines } = routeMap('I-5', [], true)
+    expect(lines.flat().every(([px, py]) => px >= 0 && py >= 0 && px <= MAP.width && py <= MAP.height)).toBe(true)
   })
 
   it('finds roads by name and puts cameras on them', () => {

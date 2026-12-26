@@ -5,7 +5,7 @@
 <h1 align="center">Road View</h1>
 
 <p align="center">
-  <strong>Live Washington highway cameras on your Even G2 glasses.</strong><br>
+  <strong>Live Washington and California highway cameras on your Even G2 glasses.</strong><br>
   See the road, the traffic and the weather before you get there.
 </p>
 
@@ -17,16 +17,17 @@
 </p>
 
 You're about to head over the pass. Is it snowing up there? Is I-5 moving?
-Road View puts WSDOT's live cameras on your glasses, with the traffic, weather
-and alerts around each one, so a glance answers it.
+Road View puts your state's live cameras on your glasses, so a glance answers it.
+In Washington, the traffic, weather and alerts around each one come along.
 
 It runs inside the Even Realities app: the phone manages your cameras, and the
 576 × 288 glasses display shows them.
 
 ## What it does
 
-- **Live cameras.** Every active camera WSDOT lists, grouped by road.
-- **Conditions beside the picture.** Temperature, traffic in each direction,
+- **Live cameras.** Every active camera WSDOT or Caltrans lists, grouped by road.
+  Choose Washington or California in Settings. California needs no access code.
+- **Conditions beside the picture** (Washington)**.** Temperature, traffic in each direction,
   sky, wind, mountain pass reports and alerts, when WSDOT has them near the
   camera.
 - **Carousel.** The open camera sits in the middle, with the previous and next
@@ -103,7 +104,7 @@ and **Favorites**.
   the arrows; long roads can be dragged. The glasses icon opens the camera there,
   and is yellow while the glasses show it.
 - **Favorites and search:** the live picture with traffic, weather and alerts.
-- **Settings:** your WSDOT access code (with a copy button), the glasses connection
+- **Settings:** your state, the WSDOT access code for Washington (with a copy button), the glasses connection
   and battery, how things look on the glasses, your location on the map, and a
   debug log.
 
@@ -155,5 +156,6 @@ The listing text, screenshots and privacy policy are in [`listing/`](listing/lis
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — open work
 
 Camera images and road data come from the Washington State Department of
-Transportation, and the coastline and lakes from the US Census Bureau. Road
-View is not affiliated with WSDOT.
+Transportation (WSDOT) and the California Department of Transportation (Caltrans),
+and the coastline and lakes from the US Census Bureau. Road View is not affiliated
+with either department.

@@ -2,7 +2,9 @@ import { AccessCodeError, fetchRoads } from './api'
 import { conditionsFor, type ConditionData, type Conditions } from './conditions'
 import { log } from './debug'
 import { fetchConditions } from './fetch-conditions'
+import { setMap } from './map/geometry'
 import { searchCameras } from './search'
+import { STATES, isState, type StateID } from './states'
 import { DEFAULT_LOOK, errorText, type CameraEntry, type GlassesOptions, type LoadStatus, type PictureLook, type Road, type Theme } from './types'
 import { NO_SECOND, WIDGET_CAMERAS, chosenCameras, widgetCameras, type WidgetChoice } from './widget'
 
@@ -43,9 +45,10 @@ const CONDITIONS_TTL_MS = 2 * 60_000
 
 // App state shared by the phone UI and the glasses HUD.
 export class Store {
-  roads: Road[] = []
-  favoriteIDs: number[] = []
-  accessCode = ''
+  state: StateID = 'WA'
+  roads: Road[] = [] // of that state
+  favoriteIDs: number[] = [] // of every state
+  accessCode = '' // WSDOT's
   theme: Theme = 'dark'
   options: GlassesOptions = DEFAULT_OPTIONS // replaced, never changed in place
   look: PictureLook = DEFAULT_LOOK // replaced, never changed in place
@@ -77,10 +80,12 @@ export class Store {
 
   async restore(storage: KeyValueStorage): Promise<void> {
     const read = (key: string) => storage.get(key).then((v) => v ?? '', () => '')
-    const [code, favorites, theme, options, showLocation, look, widget] = await Promise.all(
-      ['accessCode', 'favorites', 'theme', 'glassesOptions', 'showLocation', 'pictureLook', 'widgetChoice'].map(read),
+    const [code, favorites, theme, options, showLocation, look, widget, state] = await Promise.all(
+      ['accessCode', 'favorites', 'theme', 'glassesOptions', 'showLocation', 'pictureLook', 'widgetChoice', 'state'].map(read),
     )
     this.storage = storage
+    if (isState(state)) this.state = state
+    setMap(this.state)
     this.accessCode = code
     this.favoriteIDs = parseIDs(favorites)
     this.options = parseSettings(options, DEFAULT_OPTIONS)
@@ -96,27 +101,46 @@ export class Store {
     this.byID = new Map(roads.flatMap((r) => r.cameras).map((c) => [c.cameraID, c]))
     this.results = searchCameras(roads, this.query)
     this.status = { kind: 'ready' }
-    this.saveWidget()
+    // In a state without favorites yet, the widget keeps those of the last one.
+    if (this.favorites.length || !this.favoriteIDs.length) this.saveWidget()
     this.changed()
+  }
+
+  // Whether cameras can be loaded, or an access code is missing.
+  get canLoad(): boolean {
+    return !STATES[this.state].needsCode || !!this.accessCode
+  }
+
+  // Shows another state's cameras. Favorites of the others are kept.
+  setState(state: StateID): void {
+    if (state === this.state) return
+    this.state = state
+    this.save('state', state)
+    setMap(state)
+    this.clearCameras()
+    void this.load()
   }
 
   // Fetches the camera list. A failed refresh keeps the list already loaded.
   async load(code = this.accessCode): Promise<void> {
-    if (!code) return
+    const { state } = this
+    if (STATES[state].needsCode && !code) return
     const id = ++this.loadID
     this.status = { kind: 'loading' }
     this.changed()
     try {
-      const roads = await fetchRoads(code)
+      const roads = await fetchRoads(state, code)
       if (id !== this.loadID) return
-      this.accessCode = code
-      this.save('accessCode', code)
+      if (code !== this.accessCode) {
+        this.accessCode = code
+        this.save('accessCode', code)
+      }
       this.setRoads(roads)
       this.refreshConditions()
     } catch (err) {
       if (id !== this.loadID) return
       // Keep a new code when the network failed; drop it when WSDOT refused it.
-      if (!(err instanceof AccessCodeError)) {
+      if (code !== this.accessCode && !(err instanceof AccessCodeError)) {
         this.accessCode = code
         this.save('accessCode', code)
       }
@@ -129,11 +153,11 @@ export class Store {
   // Called whenever a camera is opened, so data is only fetched while someone is
   // looking. It is reused for two minutes unless a refresh is forced.
   refreshConditions(force = false): void {
-    const code = this.accessCode
-    if (!code || (!force && Date.now() - this.conditionsAt < CONDITIONS_TTL_MS)) return
+    const { accessCode: code, state } = this
+    if (state !== 'WA' || !code || (!force && Date.now() - this.conditionsAt < CONDITIONS_TTL_MS)) return
     this.conditionsAt = Date.now()
     void fetchConditions(code, this.conditionData).then((data) => {
-      if (code === this.accessCode) this.setConditions(data)
+      if (code === this.accessCode && state === this.state) this.setConditions(data)
     })
   }
 
@@ -147,11 +171,15 @@ export class Store {
   }
 
   clearAccessCode(): void {
+    this.accessCode = ''
+    this.save('accessCode', '')
+    this.clearCameras()
+  }
+
+  private clearCameras(): void {
     this.loadID++
     this.conditionData = null
     this.conditionsAt = 0
-    this.accessCode = ''
-    this.save('accessCode', '')
     this.roads = []
     this.byID.clear()
     this.query = ''
@@ -166,7 +194,7 @@ export class Store {
     this.changed()
   }
 
-  // Favorites in saved order, without cameras WSDOT no longer lists.
+  // Favorites in saved order, without those of other states or no longer listed.
   get favorites(): CameraEntry[] {
     return this.favoriteIDs.flatMap((id) => this.byID.get(id) ?? [])
   }

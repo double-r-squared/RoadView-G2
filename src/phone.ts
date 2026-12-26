@@ -23,9 +23,10 @@ import { renderWhole } from './hud/images'
 import { plural, shortTitle } from './hud/text'
 import { NO_SECOND } from './widget'
 import type { LocationWatcher } from './location'
-import { inWashington, project } from './map/geometry'
+import { inState, project } from './map/geometry'
 import { RoadMap } from './map/road-map'
 import { searchRoads } from './search'
+import { STATES, type StateID } from './states'
 import type { Store } from './store'
 import { DEFAULT_LOOK, errorText, type CameraEntry, type PictureLook, type Road, type Theme } from './types'
 
@@ -199,7 +200,8 @@ export class PhoneUI {
   private rootItems(): Child[] {
     const { store } = this
     const loading = store.status.kind === 'loading'
-    const primary = store.accessCode
+    const { agency } = STATES[store.state]
+    const primary = store.canLoad
       ? button('button yellow wide', () => void store.load(),
           icon(refreshIcon), loading ? 'Loading cameras...' : store.roads.length ? 'Refresh cameras' : 'Load cameras')
       : button('button yellow wide', () => this.go({ name: 'settings' }), 'Add access code')
@@ -212,9 +214,9 @@ export class PhoneUI {
       store.roads.length > 0 && el('section', 'card list',
         this.folderRow('Favorites', store.favorites.length ? plural(store.favorites.length, 'camera') : 'None yet', { name: 'favorites' })),
       store.roads.length > 0 && this.scrolling(el('section', 'card list', ...store.roads.map((r) => this.roadRow(r)))),
-      !store.roads.length && !loading && this.empty('No cameras yet', store.accessCode
-        ? 'Load the camera list to browse live WSDOT cameras.'
-        : 'Road View needs a free WSDOT access code to show live highway cameras.'),
+      !store.roads.length && !loading && this.empty('No cameras yet', store.canLoad
+        ? `Load the camera list to browse live ${agency} cameras.`
+        : 'Washington needs a free WSDOT access code. You can choose another state in Settings.'),
     ]
   }
 
@@ -252,7 +254,8 @@ export class PhoneUI {
     const { store } = this
     const { results } = store
     const roads = searchRoads(store.roads, store.query)
-    if (!results.length) return [this.empty('No matches', 'Try a road like I-90 or a place like Snoqualmie.')]
+    const { road, place } = STATES[store.state].example
+    if (!results.length) return [this.empty('No matches', `Try a road like ${road} or a place like ${place}.`)]
     return [this.scrolling(
       roads.length > 0 && el('section', 'card list', ...roads.map((r) => this.roadRow(r))),
       el('section', 'card list', ...results.slice(0, MAX_RESULTS).map((c) => this.cameraRow(c))),
@@ -321,7 +324,7 @@ export class PhoneUI {
       this.render()
     }, el('span', 'row-text',
       el('span', 'title', camera.title),
-      el('span', 'dim', camera.road)))
+      el('span', 'dim', [camera.road, camera.place].filter(Boolean).join(' · '))))
     toggle.setAttribute('aria-expanded', String(open))
     return el('div', 'camera', el('div', 'camera-head', toggle, this.pin(camera), this.heart(camera)), open && this.cameraDetail(camera))
   }
@@ -413,7 +416,7 @@ export class PhoneUI {
     this.map.setLocation(point)
     this.locationText.textContent = state === 'waiting' ? 'Finding you...'
       : state === 'unavailable' ? 'Not available. Allow location for the Even app in your phone settings.'
-      : point && !inWashington(point) ? 'You are outside Washington, so the map leaves you out.'
+      : point && !inState(point) ? `You are outside ${STATES[this.store.state].name}, so the map leaves you out.`
       : 'Show where you are on the road map'
   }
 
@@ -451,7 +454,7 @@ export class PhoneUI {
 
   private settingsView(): HTMLElement[] {
     return [this.header('Settings'), el('main', '',
-      this.accessCard(), this.glassesCard(), this.optionsCard(), this.widgetCard(), this.lookCard(), this.sizeCard(), this.mapCard(), this.logCard())]
+      this.camerasCard(), this.glassesCard(), this.optionsCard(), this.widgetCard(), this.lookCard(), this.sizeCard(), this.mapCard(), this.logCard())]
   }
 
   private cardTitle(title: string, dot?: 'good' | 'bad' | 'idle'): HTMLElement {
@@ -492,26 +495,39 @@ export class PhoneUI {
     }, COPIED_MS)
   }
 
-  private accessCard(): HTMLElement {
+  private statePicker(): HTMLElement {
+    const { store } = this
+    const select = el('select', 'input', ...Object.entries(STATES).map(([id, { name }]) => new Option(name, id))) as HTMLSelectElement
+    select.id = 'state'
+    select.value = store.state
+    select.addEventListener('change', () => store.setState(select.value as StateID))
+    return el('label', 'picker', el('span', '', 'State'), select)
+  }
+
+  // Which state's cameras to show, and the access code if it needs one.
+  private camerasCard(): HTMLElement {
     const { store } = this
     const { status, accessCode } = store
+    const { needsCode } = STATES[store.state]
     const dot = status.kind === 'ready' ? 'good' : status.kind === 'error' ? 'bad' : 'idle'
     const error = status.kind === 'error' && el('p', 'notice error', status.message)
 
-    if (accessCode) {
+    if (store.canLoad) {
       const count = store.roads.reduce((n, r) => n + r.cameras.length, 0)
       return el('section', 'card',
-        this.cardTitle('WSDOT access', dot),
-        el('div', 'field', el('span', 'dim', 'Code'), this.codeValue(accessCode),
+        this.cardTitle('Cameras', dot),
+        this.statePicker(),
+        needsCode && el('div', 'field', el('span', 'dim', 'WSDOT code'), this.codeValue(accessCode),
           iconButton(copyIcon, 'Copy access code', () => void this.copyCode()),
           iconButton(closeIcon, 'Remove access code', () => {
             this.codeState = 'hidden'
             store.clearAccessCode()
           })),
-        el('div', 'field', el('span', 'dim', 'Cameras'),
+        el('div', 'field', el('span', 'dim', 'Loaded'),
           el('span', 'value', status.kind === 'loading' ? 'Loading...' : count ? `${count} on ${plural(store.roads.length, 'road')}` : 'Not loaded'),
           iconButton(refreshIcon, 'Refresh cameras', () => void store.load())),
-        error)
+        error,
+        !needsCode && el('p', 'dim', 'Pictures only. Traffic, weather and alerts are for Washington.'))
     }
 
     const input = el('input', 'input') as HTMLInputElement
@@ -533,8 +549,8 @@ export class PhoneUI {
     link.href = 'https://wsdot.wa.gov/traffic/api/'
     link.target = '_blank'
     link.rel = 'noreferrer'
-    return el('section', 'card', this.cardTitle('WSDOT access', dot), form, error,
-      el('p', 'dim', 'Stored on this phone. ', link))
+    return el('section', 'card', this.cardTitle('Cameras', dot), this.statePicker(), form, error,
+      el('p', 'dim', 'Washington needs a WSDOT access code, stored on this phone. ', link))
   }
 
   private glassesCard(): HTMLElement {

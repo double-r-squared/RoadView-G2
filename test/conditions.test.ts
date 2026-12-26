@@ -52,6 +52,13 @@ describe('conditions', () => {
     expect(see({ weather: [reading] }, { ...camera, latitude: 0 })).toBeNull()
   })
 
+  it('leaves out other states, which have the same roads and mileposts', () => {
+    const alert = { HeadlineDescription: 'Lane closed', StartRoadwayLocation: { RoadName: 'I-5', MilePost: 90 }, EndRoadwayLocation: { RoadName: 'I-5', MilePost: 110 } }
+    const at = (latitude: number) => conditionsFor(
+      { cameraID: 1, title: '', imageURL: '', road: 'I-5', latitude, longitude: -122, milepost: 100 }, { flow: [], weather: [], passes: [], alerts: [alert] })
+    expect(at(47)?.alerts).toEqual(['Lane closed'])
+    expect(at(37)).toBeNull()
+  })
   it('describes a mountain pass', () => {
     const tires = 'Traction Tires Advised.'
     const pass = {

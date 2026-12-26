@@ -1,7 +1,7 @@
 // Content of the Dashboard widget (public/widget). The Even app requests it with
 // the favorites that the phone app saved, so nothing is stored here.
 import { measureTextWrap } from '@evenrealities/pretext'
-import { CONDITION_URLS, conditionsFor, type ConditionData, type Conditions } from '../../src/conditions'
+import { CONDITION_URLS, SOUTHERNMOST, conditionsFor, type ConditionData, type Conditions } from '../../src/conditions'
 import { WIDGET_CAMERAS, type WidgetCamera } from '../../src/widget'
 import type { ConvertPicture } from './picture'
 import { fetchAllowed } from './upstream'
@@ -162,7 +162,7 @@ export function details(near: Pick<Conditions, 'alerts' | 'road' | 'sky'> | null
     waiting += least(alert)
     return true
   })
-  if (!near?.alerts.length) add(noAlerts)
+  if (!near?.alerts.length && noAlerts) add(noAlerts)
   for (const alert of alerts) {
     waiting -= least(alert)
     add(shorten(alert, left - waiting, WIDE_W))
@@ -171,14 +171,17 @@ export function details(near: Pick<Conditions, 'alerts' | 'road' | 'sky'> | null
   return blocks.join('\n')
 }
 
+// WSDOT's lists say nothing about cameras in other states.
+const covered = (camera: WidgetCamera) => (camera.at?.[0] ?? 90) >= SOUTHERNMOST
+
 export async function widgetContent(raw: string, env: WidgetEnv, now = Date.now()): Promise<WidgetContent> {
   const cameras = parseCameras(raw)
   const [data, first, second] = await Promise.all([
-    cameras.length ? loadFeeds(env.WSDOT_CODE) : feeds, picture(cameras[0]?.url, env.convert), picture(cameras[1]?.url, env.convert),
+    cameras.some(covered) ? loadFeeds(env.WSDOT_CODE) : feeds, picture(cameras[0]?.url, env.convert), picture(cameras[1]?.url, env.convert),
   ])
   const near = cameras.map((camera) => nearby(camera, data, now))
   const two = cameras.length > 1
-  const noAlerts = alertsKnown ? 'No alerts nearby' : 'Alerts unavailable'
+  const noAlerts = (i: number) => (!cameras[i] || !covered(cameras[i]) ? '' : alertsKnown ? 'No alerts nearby' : 'Alerts unavailable')
   const name = (i: number) => (cameras[i] ? shorten(cameras[i].name, 1, NAME_W) : '')
   const facts = (...list: (string | undefined)[]) => list.filter(Boolean).join(' · ')
   const beside = (i: number) => {
@@ -191,7 +194,7 @@ export async function widgetContent(raw: string, env: WidgetEnv, now = Date.now(
   const divided = divideAlerts(near[0]?.alerts ?? [], near[1]?.alerts ?? [])
   const wide = (i: number) => {
     const known = near[i]
-    return two ? details(known && { ...known, alerts: divided[i] }, noAlerts, BELOW_LINES) : ''
+    return two ? details(known && { ...known, alerts: divided[i] }, noAlerts(i), BELOW_LINES) : ''
   }
   const nearest = near[0]?.alerts[0]
   const single = cameras.length === 1
@@ -200,12 +203,12 @@ export async function widgetContent(raw: string, env: WidgetEnv, now = Date.now(
     name2: name(1),
     text1: beside(0),
     text2: beside(1),
-    below: !single ? '' : nearest ? shorten(`ALERT: ${nearest}`, BELOW_LINES, NAME_W) : noAlerts,
+    below: !single ? '' : nearest ? shorten(`ALERT: ${nearest}`, BELOW_LINES, NAME_W) : noAlerts(0),
     facts1: facts(near[0]?.temperature, near[0]?.wind[0]),
     facts2: facts(near[1]?.temperature, near[1]?.wind[0]),
     wide1: wide(0),
     wide2: wide(1),
-    only: single ? details(near[0], noAlerts, ONLY_LINES) : '',
+    only: single ? details(near[0], noAlerts(0), ONLY_LINES) : '',
     img1: first[0],
     img2: first[1],
     img3: second[0],

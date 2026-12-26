@@ -1,7 +1,7 @@
 // Sample data for development (?demo=1): runs both UIs without an access code.
 // Cameras and readings are WSDOT data from one morning, without timestamps so
 // they never go stale; the pictures are live. Not included in release builds.
-import { groupByRoad } from './api'
+import { groupByRoad, wsdotCameras } from './api'
 import type { ConditionData } from './conditions'
 import data from './demo-data.json'
 import type { Store } from './store'
@@ -16,7 +16,7 @@ export function startDemo(store: Store): void {
   store.favoriteIDs = data.cameras.filter((_, i) => i % 3 === 0).map((c) => c.CameraID)
   store.refreshConditions = () => {}
   store.load = async () => {
-    store.setRoads(groupByRoad([...data.cameras, missing]))
+    store.setRoads(groupByRoad(wsdotCameras([...data.cameras, missing])))
     store.setConditions(data as ConditionData)
   }
   void store.load()

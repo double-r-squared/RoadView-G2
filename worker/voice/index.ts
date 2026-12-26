@@ -1,7 +1,7 @@
 // Cloudflare Worker: turns a short WAV recording into text for voice search.
 // Audio is passed to Workers AI and never stored or logged.
 
-import { HINT } from './hint'
+import { hint } from './hint'
 
 const MODEL = '@cf/openai/whisper-large-v3-turbo'
 const MAX_BYTES = 44 + 16_000 * 2 * 10 // 10 seconds of 16 kHz 16-bit mono
@@ -28,7 +28,8 @@ function base64(bytes: Uint8Array): string {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
-    if (new URL(request.url).pathname !== '/transcribe') return reply(404, { error: 'Not found' })
+    const { pathname, searchParams } = new URL(request.url)
+    if (pathname !== '/transcribe') return reply(404, { error: 'Not found' })
     if (request.method !== 'POST') return reply(405, { error: 'Method not allowed' })
     if (Number(request.headers.get('Content-Length')) > MAX_BYTES) return reply(413, { error: 'Recording too long' })
 
@@ -41,7 +42,7 @@ export default {
       return reply(400, { error: 'Expected a WAV recording' })
     }
     try {
-      const { text } = await env.AI.run(MODEL, { audio: base64(audio), language: 'en', initial_prompt: HINT })
+      const { text } = await env.AI.run(MODEL, { audio: base64(audio), language: 'en', initial_prompt: hint(searchParams.get('state')) })
       return reply(200, { text: text ?? '' })
     } catch {
       return reply(502, { error: 'Transcription failed' })

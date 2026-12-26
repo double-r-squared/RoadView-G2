@@ -1,4 +1,5 @@
 import { AudioInputSource, type EvenAppBridge } from '@evenrealities/even_hub_sdk'
+import type { StateID } from './states'
 
 export interface Voice {
   start(): Promise<void>
@@ -51,7 +52,7 @@ export class GlassesVoice implements Voice {
   private recording = false
   private mic: Promise<unknown> = Promise.resolve() // keeps on/off calls in order
 
-  constructor(private readonly bridge: MicBridge) {
+  constructor(private readonly bridge: MicBridge, private readonly state: () => StateID = () => 'WA') {
     bridge.onEvenHubEvent(({ audioEvent }) => {
       if (!this.recording || !audioEvent || this.size >= MAX_BYTES) return
       this.chunks.push(audioEvent.audioPcm)
@@ -73,7 +74,7 @@ export class GlassesVoice implements Voice {
     const { chunks, size } = this
     this.cancel()
     if (size < MIN_BYTES) return ''
-    const res = await fetch(TRANSCRIBE_URL, {
+    const res = await fetch(`${TRANSCRIBE_URL}?state=${this.state()}`, {
       method: 'POST',
       headers: { 'Content-Type': 'audio/wav' },
       body: wav(chunks),

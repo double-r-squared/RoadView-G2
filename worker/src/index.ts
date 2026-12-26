@@ -1,5 +1,5 @@
 // Cloudflare Worker for Road View.
-// GET /proxy?url=<encoded-url>: CORS proxy for the WSDOT API and camera image
+// GET /proxy?url=<encoded-url>: CORS proxy for camera lists and image
 // hosts. Only hosts in hosts.ts are forwarded.
 // GET /widget?cameras=<json>: content of the Dashboard widget, see widget.ts.
 import { fetchAllowed, UpstreamError } from './upstream'
@@ -10,6 +10,9 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
 }
+
+const CALTRANS_LIST = /^https:\/\/cwwp2\.dot\.ca\.gov\/data\/d\d+\/cctv\/\w+\.csv$/
+const LIST_CACHE = { cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 3600, '300-599': 0 } } } as RequestInit
 
 function reply(body: string | null, status: number): Response {
   return new Response(body, { status, headers: CORS_HEADERS })
@@ -30,8 +33,12 @@ export default {
     const raw = searchParams.get('url')
     if (!raw) return reply('Missing ?url= parameter', 400)
     try {
-      const upstream = await fetchAllowed(raw)
+      // Caltrans' camera lists are large and rarely change. Cloudflare compresses
+      // them only when they are marked as text.
+      const list = CALTRANS_LIST.test(raw)
+      const upstream = await fetchAllowed(raw, list ? LIST_CACHE : {})
       const response = new Response(upstream.body, upstream)
+      if (list && upstream.ok) response.headers.set('Content-Type', 'text/plain; charset=utf-8')
       response.headers.delete('Set-Cookie')
       for (const [key, value] of Object.entries(CORS_HEADERS)) response.headers.set(key, value)
       return response

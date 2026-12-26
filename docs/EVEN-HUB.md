@@ -309,7 +309,7 @@ Attach `menuObject: MenuContainerProperty` to `createStartUpPageContainer` or
   (`https://roadview-proxy.roadview.workers.dev` and `/*`) and the speech Worker
   (`https://roadview-voice.roadview.workers.dev` and `/*`), and `g2-microphone`.
 - All external camera and API requests go through the proxy. Allowed upstream
-  hosts live in `worker/src/hosts.ts` (`ALLOWED_HOSTS`): `wsdot.wa.gov`,
+  hosts live in `worker/src/hosts.ts` (`ALLOWED_HOSTS`): `cwwp2.dot.ca.gov`, `wsdot.wa.gov`,
   `www.wsdot.wa.gov`, `images.wsdot.wa.gov`, `cam.pangbornairport.com`,
   `w28webcam.blob.core.windows.net`, `flyykm.com`, `assets2.webcam.io`,
   `www.nps.gov`, `sunmountainlodge.com`, `www.seattle.gov`, `tripcheck.com`,

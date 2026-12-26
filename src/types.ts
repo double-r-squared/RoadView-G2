@@ -3,6 +3,7 @@ export interface CameraEntry {
   title: string
   imageURL: string
   road: string
+  place?: string // town, when the title leaves it out
   latitude?: number
   longitude?: number
   milepost?: number

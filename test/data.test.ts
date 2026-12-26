@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { groupByRoad } from '../src/api'
+import { groupByRoad, wsdotCameras } from '../src/api'
+import { cameraID, cameraName, caltransCameras, fillMileposts, isOfflineCard } from '../src/caltrans'
 import { Store } from '../src/store'
 import worker from '../worker/src/index'
 import { parseAllowedTarget } from '../worker/src/hosts'
@@ -18,14 +19,108 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('camera list', () => {
   it('groups, sorts by number and skips unusable cameras', () => {
-    const roads = groupByRoad([
+    const roads = groupByRoad(wsdotCameras([
       cam(1, 'I-90'), cam(2, 'I-5'), cam(3, null), cam(4, 'I-5', { IsActive: false }), cam(5, 'I-5', { ImageURL: null }),
-    ])
+    ]))
     expect(roads.map((r) => [r.name, r.cameras.length])).toEqual([['I-5', 1], ['I-90', 1], ['Other', 1]])
   })
 })
 
+// Rows as Caltrans sends them, with the columns the app does not use left out.
+const COLUMNS = 'locationName,nearbyPlace,longitude,latitude,route,milepost,inService,currentImageURL'
+const row = (name: string, route: string, extra = '1.5,true') =>
+  `"${name}","Truckee",-120.18,39.32,${route},${extra},https://cwwp2.dot.ca.gov/data/d3/cctv/image/${encodeURIComponent(name)}.jpg`
+const csv = (...rows: string[]) => [COLUMNS, ...rows, ''].join('\r\n')
+
+describe('California', () => {
+  it('reads the camera list', () => {
+    const cameras = caltransCameras(csv(row('Hwy 80 at ""Donner"", Lake', 'I-80'), row('Closed', 'I-80', '2,false')))
+    expect(cameras).toHaveLength(1)
+    expect(cameras[0]).toMatchObject({ title: '"Donner", Lake', road: 'I-80', place: 'Truckee', latitude: 39.32, longitude: -120.18, milepost: 1.5 })
+    expect(cameras[0].cameraID).toBe(cameraID(cameras[0].imageURL))
+    expect(Number.isSafeInteger(cameras[0].cameraID)).toBe(true)
+  })
+
+  it('places cameras without a milepost beside the nearest one', () => {
+    const at = (name: string, latitude: number, milepost: string) => caltransCameras(csv(row(name, 'I-80', `${milepost},true`)))
+      .map((c) => ({ ...c, latitude }))[0]
+    const cameras = fillMileposts([at('A', 38, '10'), at('B', 39, '90'), at('C', 38.9, '0.000')])
+    expect(cameras.map((c) => c.milepost)).toEqual([10, 90, 90])
+  })
+
+  it('recognizes the card of an offline camera', () => {
+    const picture = (white: number) => new Uint8ClampedArray(400).map((_, i) => (i < white * 400 ? 255 : 90))
+    expect(isOfflineCard(picture(0.77))).toBe(true)
+    expect(isOfflineCard(picture(0.3))).toBe(false)
+  })
+
+  it('keeps only the place in names', () => {
+    for (const [name, route, title] of [
+      ['I-5 : (175) Anaheim Boulevard', 'I-5', 'Anaheim Boulevard'],
+      ['TVC51 -- SR-17 : Just South Of Campbell Avenue', 'SR-17', 'Just South Of Campbell Avenue'],
+      ['TV522 -- I-580 : AT JEO CANAL BL', 'I-580', 'E of Canal Bl'],
+      ['(C107) SB 5 : at H Street', 'I-5', 'H Street, SB'],
+      ['16 - NB SR-99 S/O French Camp Road', 'SR-99', 'S of French Camp Road, NB'],
+      ['KER-99-AT AIRPORT DR', 'SR-99', 'Airport Dr'],
+      ['Hwy 50 at Canal St', 'US-50', 'Canal St'],
+      ['US-101 : North Of SR-36 - Looking South (C003)', 'US-101', 'North Of SR-36 - Looking South'],
+      ['I-10 : (15) I-15 SW Quad', 'I-10', 'I-15 SW Quad'],
+      ['TV986 -- I-80 : AT AT LINCOLN HWY IC', 'I-80', 'Lincoln Hwy IC'],
+      ['TV941 -- I-80 : AT EOF AMERICAN CANYON Rd ', 'I-80', 'E of American Canyon Rd'],
+      ['Gibson', 'I-5', 'Gibson'],
+      ['I-5', 'I-5', 'I-5'],
+    ]) expect(cameraName(name, route)).toBe(title)
+  })
+})
+
 describe('store', () => {
+  it('switches states and keeps each one\'s favorites', async () => {
+    const storage = memory({ accessCode: 'good', favorites: '[1]' })
+    const urls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const target = decodeURIComponent(url)
+      urls.push(target)
+      if (target.endsWith('D03.csv')) return new Response(csv(row('Hwy 80 at Donner', 'I-80')))
+      if (target.endsWith('.csv')) return new Response('', { status: 500 })
+      return Response.json(target.includes('GetCameras') ? [cam(1, 'I-5')] : [])
+    }))
+    const store = new Store()
+    await store.restore(storage)
+    await store.load()
+    const widget = storage.values.widgetCameras
+    expect(store.favorites).toHaveLength(1)
+    urls.length = 0
+    store.setState('CA')
+    expect(store.roads).toEqual([])
+    await vi.waitFor(() => expect(store.status.kind).toBe('ready'))
+    expect(store.roads.map((r) => r.name)).toEqual(['I-80']) // from the one district that answered
+    expect(urls.some((url) => url.includes('AccessCode'))).toBe(false)
+    expect(store.favorites).toEqual([])
+    expect(store.conditionData).toBeNull()
+    expect(storage.values.widgetCameras).toBe(widget)
+    store.toggleFavorite(store.roads[0].cameras[0].cameraID)
+    expect(JSON.parse(storage.values.widgetCameras)[0].road).toBe('I-80')
+    const next = new Store()
+    await next.restore(storage)
+    expect(next.state).toBe('CA')
+    next.setState('WA')
+    await vi.waitFor(() => expect(next.status.kind).toBe('ready'))
+    expect(next.favorites.map((c) => c.cameraID)).toEqual([1])
+    expect(next.favoriteIDs).toHaveLength(2)
+  })
+
+  it('needs a code only in Washington', async () => {
+    const store = new Store()
+    await store.restore(memory())
+    expect(store.canLoad).toBe(false)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })))
+    store.setState('CA')
+    expect(store.canLoad).toBe(true)
+    await vi.waitFor(() => expect(store.status).toEqual({ kind: 'error', message: 'Caltrans returned 500' }))
+    store.setState('WA')
+    expect(store.status.kind).toBe('idle')
+  })
+
   it('survives damaged saved favorites', async () => {
     const store = new Store()
     await store.restore(memory({ favorites: '{"a":1}' }))
@@ -82,6 +177,13 @@ describe('proxy', () => {
       'https://user@wsdot.wa.gov/', 'file:///etc/passwd', 'nope']) {
       expect(parseAllowedTarget(bad), bad).toBeNull()
     }
+  })
+
+  it('marks California lists as text, so they are compressed', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('a,b', { headers: { 'Content-Type': 'application/octet-stream' } })))
+    const type = async (url: string) => (await proxy(url)).headers.get('Content-Type')
+    expect(await type('https://cwwp2.dot.ca.gov/data/d3/cctv/cctvStatusD03.csv')).toContain('text/plain')
+    expect(await type('https://cwwp2.dot.ca.gov/data/d3/cctv/image/a/a.jpg')).toBe('application/octet-stream')
   })
 
   it('adds CORS headers and refuses redirects to other hosts', async () => {

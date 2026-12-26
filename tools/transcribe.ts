@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import { HINT } from '../worker/voice/hint'
+import { hint } from '../worker/voice/hint'
 
 interface Line { ready?: boolean; text?: string; error?: string }
 
@@ -13,7 +13,7 @@ export class LocalTranscriber {
   // Loading the model takes a moment, so call this before the first recording.
   start(): void {
     if (this.child) return
-    const child = spawn('python3', ['tools/transcribe.py', HINT])
+    const child = spawn('python3', ['tools/transcribe.py', hint(null)])
     this.child = child
     let problem = ''
     child.stderr.on('data', (data) => { problem = String(data).trim().split('\n').at(-1) ?? '' })

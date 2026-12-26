@@ -139,6 +139,14 @@ describe('widget', () => {
     }
   })
 
+  it('shows California cameras without WSDOT\'s conditions', async () => {
+    const south = { ...camera(1, 'Donner'), road: 'I-5', latitude: 39.3, longitude: -120.3, milepost: 100, imageURL: 'https://cwwp2.dot.ca.gov/data/d3/cctv/image/a/a.jpg' }
+    const content = await ask(widgetCameras([south]))
+    expect(content).toMatchObject({ name1: 'I-5: Donner', text1: '', below: '', only: '' })
+    expect(content.img1).toBeTruthy()
+    expect(requests).toEqual([south.imageURL])
+  })
+
   it('only fetches from camera hosts', async () => {
     const elsewhere = { ...camera(1), imageURL: 'https://example.com/a.jpg' }
     expect((await ask(widgetCameras([elsewhere]))).img1).toBe('')

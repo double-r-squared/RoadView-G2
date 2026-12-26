@@ -21,16 +21,17 @@ one yellow action color, and pixel icons from even-toolkit under MIT.
   focus outline (text color in light theme). The theme switch cycles
   `light` -> `dark` -> `system`; `system` removes `data-theme` and follows
   `prefers-color-scheme`.
-- Opening a road shows `RoadMap` (`src/map/road-map.ts`): Washington's land, with
+- Opening a road shows `RoadMap` (`src/map/road-map.ts`): the chosen state's land, with
   the sea, large lakes, the Columbia and everything outside the state in the page's
   background color; state highways, the road itself, and its cameras snapped onto it. A road
   that fits stays still. One that is too long or crowded (`frame()` in
   `src/map/geometry.ts`) is shown at 12 px per mile, can be dragged, and gets an
   overview. A tap picks the nearest camera within 44 px. The data is
-  `src/map/map-data.json`, rebuilt by `tools/map-data.py`.
+  `src/map/washington.json` and `california.json`, rebuilt by `tools/map-data.py`.
+  `setMap()` in `src/map/geometry.ts` picks one; the store calls it.
 - **My location** (off by default) uses `LocationWatcher` (`src/location.ts`) while a
   road map or Settings is open. It is never saved, logged or sent, and nothing is
-  drawn outside Washington. In development `?at=47.6,-122.3` stands in for it.
+  drawn outside the state. In development `?at=47.6,-122.3` stands in for it.
 - **Picture on glasses** changes `PictureLook` (contrast, brightness, sharpness and
   edge fade) and how much of the carousel shows. The preview draws what the glasses
   get; they are updated when a slider is released. **Sizing** has the Preview and
@@ -324,3 +325,19 @@ Every frame has the same 27 cells and stays within the 540 px footer width.
   next job.
 - `text(name, content)` and `image(name, png)` ignore names that are not on the
   current page.
+
+## States
+
+- `src/states.ts` lists the states: name, agency, whether an access code is needed,
+  and search examples. **Settings → Cameras → State** switches (`Store.setState()`);
+  only one state is loaded at a time. In development `?state=CA` starts in it.
+- Favorites of every state are kept in one list, and only those of the loaded state
+  show. In a state without favorites, the widget keeps the cameras it had.
+- California (`src/caltrans.ts`): 12 CSV files, one per Caltrans district, about 5.6 MB
+  or 0.5 MB compressed. The proxy marks them as `text/plain`, or Cloudflare would not
+  compress them, and keeps them for an hour. `cameraName()` cuts each district's own
+  prefixes and shorthand down to the place; `place` is the town, which search also finds.
+- About one Caltrans camera in five sends a white "Temporarily Unavailable" card.
+  `isOfflineCard()` spots it, and the glasses say `Camera is offline` instead.
+- Traffic, weather, pass reports and alerts are WSDOT's. `conditionsFor()` ignores
+  cameras south of latitude 45, since other states share road numbers and mileposts.

@@ -1,5 +1,5 @@
 import type { CameraEntry } from '../types'
-import { allRoads, frame, inWashington, project, roadLines, shore, snap, water, type Frame, type Line, type Point } from './geometry'
+import { frame, inState, map, project, roadLines, snap, type Frame, type Line, type Point } from './geometry'
 
 const TAP_RADIUS = 44
 const DRAG_START = 8
@@ -63,9 +63,9 @@ export class RoadMap {
     }
   }
 
-  // Outside Washington nothing is shown.
+  // Outside the state nothing is shown.
   setLocation(location: Point | null): void {
-    this.location = location && inWashington(location) ? location : null
+    this.location = location && inState(location) ? location : null
     this.drawLocation()
   }
 
@@ -87,9 +87,9 @@ export class RoadMap {
     this.view = { ...fitted, origin: fitted.center, width, height, overviewScale }
     const { scale, origin, follows } = this.view
     this.layer.replaceChildren(
-      shape('path', 'land', { d: path(shore, scale, origin) }),
-      shape('path', 'water', { d: path(water, scale, origin) }),
-      shape('path', 'road', { d: path(allRoads, scale, origin) }),
+      shape('path', 'land', { d: path(map.shore, scale, origin) }),
+      shape('path', 'water', { d: path(map.water, scale, origin) }),
+      shape('path', 'road', { d: path(map.allRoads, scale, origin) }),
       shape('path', 'chosen', { d: path(this.lines, scale, origin) }),
       this.dots, this.here)
     this.svg.replaceChildren(this.layer)

@@ -32,23 +32,20 @@ and show an error only when none of the cameras in the folder has an image.
 
 ## More states
 
-Checked December 26, 2026. Each state publishes its own camera list, so each needs an
-adapter that returns the same `Road[]` as `src/api.ts`, its picture hosts in
-`worker/src/hosts.ts`, and its own road map data.
+Washington and California are in. A state needs: an entry in `src/states.ts`, a camera
+list reader like `src/caltrans.ts`, its picture hosts in `worker/src/hosts.ts`, its map
+in `tools/map-data.py`, and its place names in `worker/voice/hint.ts`.
+Checked December 26, 2026:
 
 | Source | Cameras | Key |
 | --- | --- | --- |
-| California (Caltrans CWWP2, 12 district files) | 3,455 with pictures | none |
 | Iowa (public ArcGIS layer) | 1,236 | none; terms not read yet |
 | Oregon (TripCheck API) | not counted | free account; terms to accept |
-| Ohio (OHGO API) | not counted | free registration |
+| Ohio (OHGO API) | not counted | registration |
 | Idaho, Utah, Arizona, Georgia, Wisconsin, Alaska, Louisiana, Connecticut | not counted | one per state, 10 calls a minute; all use the same 511 format |
 | Nevada | same 511 format | new keys are not being approved |
 | Maryland (CHART) | 554 | none, but video only, no still pictures |
 
-- The Caltrans files total about 11 MB uncompressed, too much for a phone: make a
-  short list per state on a schedule and serve that.
 - 511 keys belong in the Worker, which must cache the list to stay under the limit.
-- Traffic, weather, pass reports and alerts (`src/conditions.ts`) come only from WSDOT.
-  Other states start with pictures only.
-- The voice hint (`worker/voice/hint.ts`) and `inWashington()` are for Washington.
+- California has no traffic, weather or alerts yet. Caltrans publishes lane closures,
+  chain controls and road weather as separate files.

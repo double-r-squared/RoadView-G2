@@ -2,24 +2,25 @@
 
 **Name:** Road View (must match `app.json`)
 
-**Tagline:** Live Washington road cameras with traffic and alerts
+**Tagline:** Live Washington and California road cameras
 
 **Category:** Transit, if the portal offers it (was Travel)
 
-**Tags:** transit, traffic, cameras, roads, commute, Washington, WSDOT
+**Tags:** transit, traffic, cameras, roads, commute, Washington, California, WSDOT, Caltrans
 
 **Description:**
-See live WSDOT road cameras on your G2 before you drive. Scroll through the
-cameras on any Washington highway, with traffic, temperature, pass conditions
-and alerts beside the picture. Tap to open a camera, and tap again to save it to
+See live road cameras on your G2 before you drive. Choose Washington or
+California and scroll through the cameras on any highway. In Washington you also
+get traffic, temperature, pass conditions and alerts beside the picture. Tap to open a camera, and tap again to save it to
 your favorites. On your phone, find cameras on a road map or by search, and tune
 how pictures look on the glasses. A Dashboard widget shows one or two favorites at a
-glance. Needs a free WSDOT access code.
+glance. Say a road or place on the glasses to find its cameras. Washington needs a
+free WSDOT access code; California needs none.
 
-**What's new in 1.18.0:**
-New look on the glasses and phone, with traffic, weather and alerts beside each
-camera. Find cameras on a road map or by search, save favorites with a tap on the
-glasses, and adjust the picture. Your access code and favorites carry over.
+**What's new in 1.25.0:**
+California: more than 3,400 cameras, no access code needed. Choose your state in
+Settings. Voice search: choose Search in the glasses menu, or hold while you talk.
+Your access code and favorites carry over.
 
 **Screenshots:** the numbered files in this folder, taken in the Even Hub
 simulator. Pictures are real; the traffic and alerts are saved samples.

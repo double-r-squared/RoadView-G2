@@ -19,7 +19,7 @@ function words(text: string): string[] {
 function cameraWords(camera: CameraEntry): string[] {
   const road = words(camera.road)
   const numbers = road.flatMap((w) => /^(?:i|sr|us)(\d+)$/.exec(w)?.[1] ?? [])
-  return [...road, ...numbers, ...words(shortTitle(camera.title))]
+  return [...road, ...numbers, ...words(shortTitle(camera.title)), ...words(camera.place ?? '')]
 }
 
 const matches = (query: string[], target: string[]) => query.every((q) => target.some((w) => w.startsWith(q)))

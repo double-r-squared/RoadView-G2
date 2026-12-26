@@ -184,10 +184,14 @@ function restrictionTexts({ RestrictionOne, RestrictionTwo }: PassReport): strin
   return list.map((r) => (r.direction ? `${r.direction}: ${r.text}` : r.text))
 }
 
+// All of these sources are WSDOT's. The same road numbers and mileposts exist in
+// other states, so cameras well south of Washington are left out.
+export const SOUTHERNMOST = 45
+
 // What to show beside a camera, or null when nothing is known nearby.
 export function conditionsFor(camera: CameraEntry, data: ConditionData | null, now = Date.now()): Conditions | null {
   const road = roadNumber(camera.road)
-  if (!data || !camera.latitude || !camera.longitude) return null
+  if (!data || !camera.latitude || !camera.longitude || camera.latitude < SOUTHERNMOST) return null
 
   const pass = road === null ? undefined : nearest(
     data.passes.filter((p) => new RegExp(`\\b(?:I|US|SR)[-\\s]*${road}\\b`).test(p.MountainPassName ?? '')),

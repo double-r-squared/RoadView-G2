@@ -1,4 +1,4 @@
-import { allRoads, project, roadLines, shore, snap, type Line, type Point } from '../map/geometry'
+import { map, project, roadLines, snap, type Line, type Point } from '../map/geometry'
 import type { CameraEntry } from '../types'
 import { makeCanvas, toPNG } from './images'
 
@@ -40,11 +40,11 @@ export function routeMap(name: string, cameras: CameraEntry[], nearby: boolean):
   const isRoad = road.length > 0
   const points = cameras.flatMap(({ latitude, longitude }) =>
     latitude === undefined || longitude === undefined ? [] : [snap(project(latitude, longitude), road)])
-  const area = bounds(isRoad ? [...road.flat(), ...points] : shore.flat())
+  const area = bounds(isRoad ? [...road.flat(), ...points] : map.shore.flat())
   const scale = Math.min(
     (MAP.width - 2 * MARGIN) / Math.max(area.width, MIN_SPAN), (MAP.height - 2 * MARGIN) / Math.max(area.height, MIN_SPAN))
   // When all of the state fits, it stays in the middle, where the outline is too.
-  const state = bounds(allRoads.flat())
+  const state = bounds(map.allRoads.flat())
   const middle = isRoad && nearby && state.width * scale <= MAP.width - 2 * MARGIN ? state : area
   const x0 = MAP.width / 2 - (middle.left + middle.width / 2 - area.left) * scale
   const y0 = (MAP.height - area.height * scale) / 2
@@ -55,10 +55,10 @@ export function routeMap(name: string, cameras: CameraEntry[], nearby: boolean):
   for (const [x, y] of points.map(at)) {
     if (dots.every((dot) => Math.hypot(dot[0] - x, dot[1] - y) >= DOT_GAP)) dots.push([x, y])
   }
-  const around = !isRoad ? place(shore).filter((line) => {
+  const around = !isRoad ? place(map.shore).filter((line) => {
     const { width, height } = bounds(line)
     return Math.max(width, height) >= SMALLEST_SHORE
-  }) : nearby ? place(allRoads) : []
+  }) : nearby ? place(map.allRoads) : []
   return { lines: place(road), around, dots }
 }
 

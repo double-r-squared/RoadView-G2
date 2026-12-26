@@ -5,6 +5,7 @@ import { Hud } from './hud/hud'
 import { LocationWatcher } from './location'
 import { toInput } from './hud/input'
 import { cannedVoice, GlassesVoice } from './speech'
+import { isState } from './states'
 import { PhoneUI, type GlassesLink } from './phone'
 import { Store, type KeyValueStorage } from './store'
 import './style.css'
@@ -75,6 +76,10 @@ async function boot(): Promise<void> {
     ? { get: (key) => bridge!.getLocalStorage(key), set: (key, value) => bridge!.setLocalStorage(key, value) }
     : browserStorage)
 
+  // In development, ?state=CA starts in that state.
+  const state = import.meta.env.DEV ? new URLSearchParams(location.search).get('state') : null
+  if (state && isState(state)) store.setState(state)
+
   // In development, ?at=47.6,-122.3 stands in for the phone's location.
   const at = import.meta.env.DEV ? new URLSearchParams(location.search).get('at')?.split(',').map(Number) : null
   const source = at ? {
@@ -88,7 +93,7 @@ async function boot(): Promise<void> {
   if (bridge) {
     const connected = bridge
     const say = import.meta.env.DEV ? new URLSearchParams(location.search).get('say') : null
-    const voice = say === null ? new GlassesVoice(connected) : cannedVoice(say)
+    const voice = say === null ? new GlassesVoice(connected, () => store.state) : cannedVoice(say)
     hud = new Hud(new Display(connected), store, voice, () => {
       // Mode 1 asks the user to confirm before closing.
       connected.shutDownPageContainer(1).catch((err) => log(`[boot] Exit: ${errorText(err)}`))

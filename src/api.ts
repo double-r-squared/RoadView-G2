@@ -1,7 +1,10 @@
-import { errorText, type CameraEntry, type Road } from './types'
+import { CALTRANS_URLS, caltransCameras, fillMileposts, isOfflineCard } from './caltrans'
 import { log } from './debug'
+import { makeCanvas } from './hud/images'
+import type { StateID } from './states'
+import { errorText, type CameraEntry, type Road } from './types'
 
-// WSDOT sends no CORS headers, so every request goes through a proxy: the Vite
+// WSDOT sends no CORS headers, and pictures need them too, so every request goes through a proxy: the Vite
 // dev server in development, the Cloudflare Worker (worker/) in production.
 const PROXY = import.meta.env.DEV
   ? '/proxy?url='
@@ -49,22 +52,24 @@ interface WSDOTCamera {
   } | null
 }
 
-export function groupByRoad(raw: WSDOTCamera[]): Road[] {
+export function wsdotCameras(raw: WSDOTCamera[]): CameraEntry[] {
+  return raw.flatMap((cam) => (!cam.IsActive || !cam.ImageURL ? [] : [{
+    cameraID: cam.CameraID,
+    title: cam.Title?.trim() || `Camera ${cam.CameraID}`,
+    imageURL: cam.ImageURL,
+    road: cam.CameraLocation?.RoadName?.trim() || 'Other',
+    latitude: cam.CameraLocation?.Latitude ?? undefined,
+    longitude: cam.CameraLocation?.Longitude ?? undefined,
+    milepost: cam.CameraLocation?.MilePost ?? undefined,
+  }]))
+}
+
+export function groupByRoad(cameras: CameraEntry[]): Road[] {
   const roads = new Map<string, CameraEntry[]>()
-  for (const cam of raw) {
-    if (!cam.IsActive || !cam.ImageURL) continue
-    const road = cam.CameraLocation?.RoadName?.trim() || 'Other'
-    const list = roads.get(road) ?? []
-    list.push({
-      cameraID: cam.CameraID,
-      title: cam.Title?.trim() || `Camera ${cam.CameraID}`,
-      imageURL: cam.ImageURL,
-      road,
-      latitude: cam.CameraLocation?.Latitude ?? undefined,
-      longitude: cam.CameraLocation?.Longitude ?? undefined,
-      milepost: cam.CameraLocation?.MilePost ?? undefined,
-    })
-    roads.set(road, list)
+  for (const camera of cameras) {
+    const list = roads.get(camera.road)
+    if (list) list.push(camera)
+    else roads.set(camera.road, [camera])
   }
   return [...roads]
     .map(([name, cameras]) => ({ name, cameras }))
@@ -80,11 +85,26 @@ export async function getJSON(url: string, accessCode: string): Promise<unknown[
   return raw
 }
 
-export async function fetchRoads(accessCode: string): Promise<Road[]> {
-  log('[api] Fetching camera list')
-  const raw = await getJSON(CAMERAS_URL, accessCode)
-  const roads = groupByRoad(raw as WSDOTCamera[])
-  log(`[api] ${raw.length} cameras, ${roads.length} roads`)
+// A district that fails is left out, unless they all do.
+async function fetchCaltrans(): Promise<CameraEntry[]> {
+  const districts = await Promise.allSettled(CALTRANS_URLS.map(async (url) => {
+    const res = await get(url)
+    if (!res.ok) throw new Error(`Caltrans returned ${res.status}`)
+    return caltransCameras(await res.text())
+  }))
+  const failed = districts.filter((d) => d.status === 'rejected')
+  for (const { reason } of failed) log(`[api] Caltrans district: ${errorText(reason)}`)
+  if (failed.length === districts.length) throw failed[0].reason
+  // By milepost, as one road runs through several districts.
+  return fillMileposts(districts.flatMap((d) => (d.status === 'fulfilled' ? d.value : []))).sort((a, b) => (a.milepost ?? 0) - (b.milepost ?? 0))
+}
+
+export async function fetchRoads(state: StateID, accessCode: string): Promise<Road[]> {
+  log(`[api] Fetching camera list (${state})`)
+  const cameras = state === 'CA' ? await fetchCaltrans()
+    : wsdotCameras((await getJSON(CAMERAS_URL, accessCode)) as WSDOTCamera[])
+  const roads = groupByRoad(cameras)
+  log(`[api] ${cameras.length} cameras, ${roads.length} roads`)
   return roads
 }
 
@@ -99,9 +119,11 @@ export interface Snapshot {
 
 const IMAGE_TTL_MS = 60_000
 const MAX_CACHED_IMAGES = 24
+const OFFLINE = 'Camera is offline'
 
 const snapshots = new Map<string, Snapshot>()
 const inFlight = new Map<string, Promise<Snapshot>>()
+const offline = new Map<string, number>() // Caltrans cameras without a picture, and when
 
 export function cachedSnapshot(imageURL: string): Snapshot | null {
   const hit = snapshots.get(imageURL)
@@ -129,8 +151,18 @@ async function decode(blob: Blob): Promise<Picture> {
   }
 }
 
+function checkOffline(imageURL: string, image: Picture): void {
+  if (!imageURL.startsWith('https://cwwp2.dot.ca.gov/')) return
+  const [canvas, ctx] = makeCanvas(64, 52)
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+  if (!isOfflineCard(ctx.getImageData(0, 0, canvas.width, canvas.height).data)) return
+  offline.set(imageURL, Date.now())
+  throw new Error(OFFLINE)
+}
+
 export async function fetchSnapshot(imageURL: string, fresh = false): Promise<Snapshot> {
   if (!fresh) {
+    if (Date.now() - (offline.get(imageURL) ?? 0) < IMAGE_TTL_MS) throw new Error(OFFLINE)
     const hit = cachedSnapshot(imageURL)
     if (hit) return hit
   }
@@ -143,6 +175,7 @@ export async function fetchSnapshot(imageURL: string, fresh = false): Promise<Sn
     const image = await decode(await res.blob()).catch(() => {
       throw new Error('Image could not be read')
     })
+    checkOffline(imageURL, image)
     const snapshot = { image, fetchedAt: Date.now() }
     snapshots.delete(imageURL)
     snapshots.set(imageURL, snapshot)
